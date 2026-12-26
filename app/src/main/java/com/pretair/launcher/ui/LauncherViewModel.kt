@@ -205,9 +205,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun moveFolderToIndex(folderId: String, targetIndex: Int) {
+        viewModelScope.launch {
+            val updated = repository.moveFolderToIndex(folderId, targetIndex)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
     fun movePinnedAppOrder(packageName: String, delta: Int) {
         viewModelScope.launch {
             val updated = repository.movePinnedAppOrder(packageName, delta)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun movePinnedAppToIndex(packageName: String, targetIndex: Int) {
+        viewModelScope.launch {
+            val updated = repository.movePinnedAppToIndex(packageName, targetIndex)
             _uiState.update { it.copy(launcherState = updated) }
         }
     }

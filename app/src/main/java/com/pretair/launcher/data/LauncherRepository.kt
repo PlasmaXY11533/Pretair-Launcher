@@ -205,6 +205,19 @@ class LauncherRepository(context: Context) {
         )
     }
 
+    suspend fun moveFolderToIndex(folderId: String, targetIndex: Int): LauncherState = updateState { state ->
+        val sorted = state.folders.sortedBy { it.sortOrder }.toMutableList()
+        val fromIdx = sorted.indexOfFirst { it.id == folderId }
+        if (fromIdx < 0) return@updateState state
+        val toIdx = targetIndex.coerceIn(0, sorted.lastIndex)
+        if (fromIdx == toIdx) return@updateState state
+        val moved = sorted.removeAt(fromIdx)
+        sorted.add(toIdx, moved)
+        state.copy(
+            folders = sorted.mapIndexed { index, folder -> folder.copy(sortOrder = index) }
+        )
+    }
+
     suspend fun movePinnedAppOrder(packageName: String, delta: Int): LauncherState = updateState { state ->
         val targetApp = state.pinnedApps.firstOrNull { it.packageName == packageName } ?: return@updateState state
         val scopeApps = state.pinnedApps
@@ -217,6 +230,29 @@ class LauncherRepository(context: Context) {
 
         val moved = scopeApps.removeAt(idx)
         scopeApps.add(targetIdx, moved)
+        val newOrderByPkg = scopeApps.mapIndexed { index, app -> app.packageName to index }.toMap()
+
+        state.copy(
+            pinnedApps = state.pinnedApps.map { app ->
+                val newOrder = newOrderByPkg[app.packageName]
+                if (newOrder != null) app.copy(sortOrder = newOrder) else app
+            }
+        )
+    }
+
+    suspend fun movePinnedAppToIndex(packageName: String, targetIndex: Int): LauncherState = updateState { state ->
+        val targetApp = state.pinnedApps.firstOrNull { it.packageName == packageName } ?: return@updateState state
+        val scopeApps = state.pinnedApps
+            .filter { it.folderId == targetApp.folderId }
+            .sortedBy { it.sortOrder }
+            .toMutableList()
+        val fromIdx = scopeApps.indexOfFirst { it.packageName == packageName }
+        if (fromIdx < 0) return@updateState state
+        val toIdx = targetIndex.coerceIn(0, scopeApps.lastIndex)
+        if (fromIdx == toIdx) return@updateState state
+
+        val moved = scopeApps.removeAt(fromIdx)
+        scopeApps.add(toIdx, moved)
         val newOrderByPkg = scopeApps.mapIndexed { index, app -> app.packageName to index }.toMap()
 
         state.copy(

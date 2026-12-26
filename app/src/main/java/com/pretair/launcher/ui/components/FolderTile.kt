@@ -10,6 +10,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -33,11 +34,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -55,16 +56,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.pretair.launcher.data.Folder
 import com.pretair.launcher.data.InstalledApp
 import com.pretair.launcher.data.PinnedApp
@@ -289,30 +297,6 @@ fun FolderTile(
                     )
                 }
                 HorizontalDivider(color = PretairColors.BorderSubtle)
-                if (canMoveLeft && onMoveLeft != null) {
-                    DropdownMenuItem(
-                        text = { Text("Сдвинуть влево", color = PretairColors.TextPrimary) },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = PretairColors.TextSecondary)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onMoveLeft()
-                        }
-                    )
-                }
-                if (canMoveRight && onMoveRight != null) {
-                    DropdownMenuItem(
-                        text = { Text("Сдвинуть вправо", color = PretairColors.TextPrimary) },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = PretairColors.TextSecondary)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onMoveRight()
-                        }
-                    )
-                }
                 DropdownMenuItem(
                     text = { Text("Переименовать", color = PretairColors.TextPrimary) },
                     leadingIcon = {
@@ -470,46 +454,22 @@ fun FolderTile(
                     )
                 }
             }
-        } else if (isEditMode && (onMoveLeft != null || onMoveRight != null)) {
-            Row(
+        } else if (isEditMode) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
             ) {
-                IconButton(
-                    onClick = { onMoveLeft?.invoke() },
-                    enabled = canMoveLeft,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (canMoveLeft) appearance.accent else Color.White.copy(alpha = 0.12f))
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Сдвинуть влево",
-                        tint = if (canMoveLeft) Color.White else PretairColors.TextMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(
-                    onClick = { onMoveRight?.invoke() },
-                    enabled = canMoveRight,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (canMoveRight) appearance.accent else Color.White.copy(alpha = 0.12f))
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "Сдвинуть вправо",
-                        tint = if (canMoveRight) Color.White else PretairColors.TextMuted,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.DragIndicator,
+                    contentDescription = "Перетащите для перемещения",
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }
@@ -564,12 +524,15 @@ fun FolderContentDialog(
     onRenameApp: (PinnedApp) -> Unit,
     onUnpinApp: (PinnedApp) -> Unit,
     useBannerCards: Boolean = false,
-    onMoveAppOrder: (String, Int) -> Unit = { _, _ -> },
+    onMoveAppToIndex: (String, Int) -> Unit = { _, _ -> },
     onChangeAppCustomIcon: (PinnedApp) -> Unit = {},
     onResetAppCustomIcon: (PinnedApp) -> Unit = {}
 ) {
     val appearance = LocalPretairAppearance.current
     var isEditMode by remember { mutableStateOf(false) }
+    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    var draggingPkg by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -787,6 +750,51 @@ fun FolderContentDialog(
                     ) {
                         itemsIndexed(appsInFolder, key = { _, item -> item.packageName }) { index, pinned ->
                             val installed = installedAppsMap[pinned.packageName]
+                            val isDragging = draggingPkg == pinned.packageName
+                            val dragModifier = Modifier
+                                .zIndex(if (isDragging) 10f else 0f)
+                                .onGloballyPositioned { coords ->
+                                    itemBounds[pinned.packageName] = coords.boundsInRoot()
+                                }
+                                .graphicsLayer {
+                                    if (isDragging) {
+                                        translationX = dragOffset.x
+                                        translationY = dragOffset.y
+                                        scaleX = 1.07f
+                                        scaleY = 1.07f
+                                    }
+                                }
+                                .pointerInput(isEditMode, pinned.packageName, appsInFolder.size) {
+                                    if (!isEditMode) return@pointerInput
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            draggingPkg = pinned.packageName
+                                            dragOffset = Offset.Zero
+                                        },
+                                        onDragEnd = {
+                                            draggingPkg = null
+                                            dragOffset = Offset.Zero
+                                        },
+                                        onDragCancel = {
+                                            draggingPkg = null
+                                            dragOffset = Offset.Zero
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragOffset += amount
+                                            val myCenter = itemBounds[pinned.packageName]?.center ?: return@detectDragGestures
+                                            val pointerPos = myCenter + dragOffset
+                                            val targetIdx = appsInFolder.indexOfFirst { other ->
+                                                other.packageName != pinned.packageName &&
+                                                    itemBounds[other.packageName]?.contains(pointerPos) == true
+                                            }
+                                            if (targetIdx >= 0 && targetIdx != index) {
+                                                onMoveAppToIndex(pinned.packageName, targetIdx)
+                                            }
+                                        }
+                                    )
+                                }
+
                             AppTile(
                                 packageName = pinned.packageName,
                                 label = resolveLabel(pinned),
@@ -803,15 +811,12 @@ fun FolderContentDialog(
                                 useBannerCard = useBannerCards,
                                 isEditMode = isEditMode,
                                 onEnterEditMode = { isEditMode = !isEditMode },
-                                canMoveLeft = index > 0,
-                                canMoveRight = index < appsInFolder.lastIndex,
-                                onMoveLeft = { onMoveAppOrder(pinned.packageName, -1) },
-                                onMoveRight = { onMoveAppOrder(pinned.packageName, 1) },
                                 onChangeCustomIcon = { onChangeAppCustomIcon(pinned) },
                                 onResetCustomIcon = { onResetAppCustomIcon(pinned) },
                                 metaStoreUpdate = metaStoreUpdates[pinned.packageName],
                                 onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
-                                useHazeBackdrop = false
+                                useHazeBackdrop = false,
+                                modifier = dragModifier
                             )
                         }
                     }

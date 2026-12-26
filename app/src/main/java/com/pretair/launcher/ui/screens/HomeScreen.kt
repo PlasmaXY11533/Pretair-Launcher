@@ -23,6 +23,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -88,6 +89,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -95,17 +97,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
@@ -175,10 +183,10 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onRenameFolder = viewModel::renameFolder,
         onChangeFolderPreviewSize = viewModel::setFolderPreviewGridSize,
         onDeleteFolder = viewModel::deleteFolder,
-        onMoveFolderOrder = viewModel::moveFolderOrder,
+        onMoveFolderToIndex = viewModel::moveFolderToIndex,
         onSyncPinnedApps = viewModel::syncPinnedApps,
         onMoveAppToFolder = viewModel::moveAppToFolder,
-        onMovePinnedAppOrder = viewModel::movePinnedAppOrder,
+        onMovePinnedAppToIndex = viewModel::movePinnedAppToIndex,
         onRenamePinnedApp = viewModel::renamePinnedApp,
         onSetCustomAppIcon = viewModel::setCustomAppIcon,
         onClearCustomAppIcon = viewModel::clearCustomAppIcon,
@@ -220,10 +228,10 @@ fun HomeScreenContent(
     onRenameFolder: (String, String) -> Unit,
     onChangeFolderPreviewSize: (String, Int) -> Unit,
     onDeleteFolder: (String) -> Unit,
-    onMoveFolderOrder: (String, Int) -> Unit,
+    onMoveFolderToIndex: (String, Int) -> Unit,
     onSyncPinnedApps: (Set<String>, String?) -> Unit,
     onMoveAppToFolder: (String, String?) -> Unit,
-    onMovePinnedAppOrder: (String, Int) -> Unit,
+    onMovePinnedAppToIndex: (String, Int) -> Unit,
     onRenamePinnedApp: (String, String?) -> Unit,
     onSetCustomAppIcon: (String, Uri) -> Unit,
     onClearCustomAppIcon: (String) -> Unit,
@@ -260,6 +268,11 @@ fun HomeScreenContent(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var selectedAppForMovePkg by remember { mutableStateOf<String?>(null) }
+
+    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var hoveredDropFolderId by remember { mutableStateOf<String?>(null) }
 
     var folderToRename by remember { mutableStateOf<Folder?>(null) }
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
@@ -437,7 +450,7 @@ fun HomeScreenContent(
                             text = if (selectedAppForMovePkg != null) {
                                 "Нажмите на нужную папку, чтобы перенести приложение"
                             } else {
-                                "Режим редактирования: ◀ ▶ двигают плитки, 📁 или клик переносит в папку"
+                                "Режим редактирования: перетаскивайте иконки (или бросайте на папку)"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextPrimary,
@@ -546,6 +559,53 @@ fun HomeScreenContent(
                                 key = { _, item -> "folder_${item.id}" },
                                 contentType = { _, _ -> "folder" }
                             ) { index, folder ->
+                                val folderKey = "folder_${folder.id}"
+                                val isDraggingFolder = draggingKey == folderKey
+                                val isAppDraggedOverThisFolder = hoveredDropFolderId == folder.id
+                                val folderDragMod = Modifier
+                                    .zIndex(if (isDraggingFolder) 10f else 0f)
+                                    .onGloballyPositioned { coords ->
+                                        itemBounds[folderKey] = coords.boundsInRoot()
+                                    }
+                                    .graphicsLayer {
+                                        if (isDraggingFolder) {
+                                            translationX = dragOffset.x
+                                            translationY = dragOffset.y
+                                            scaleX = 1.07f
+                                            scaleY = 1.07f
+                                        }
+                                    }
+                                    .pointerInput(isEditMode, canReorder, folder.id, filteredFolders.size) {
+                                        if (!isEditMode || !canReorder) return@pointerInput
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingKey = folderKey
+                                                dragOffset = Offset.Zero
+                                            },
+                                            onDragEnd = {
+                                                draggingKey = null
+                                                dragOffset = Offset.Zero
+                                            },
+                                            onDragCancel = {
+                                                draggingKey = null
+                                                dragOffset = Offset.Zero
+                                            },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount
+                                                val myCenter = itemBounds[folderKey]?.center ?: return@detectDragGestures
+                                                val pointerPos = myCenter + dragOffset
+                                                val targetIdx = filteredFolders.indexOfFirst { other ->
+                                                    other.id != folder.id &&
+                                                        itemBounds["folder_${other.id}"]?.contains(pointerPos) == true
+                                                }
+                                                if (targetIdx >= 0 && targetIdx != index) {
+                                                    onMoveFolderToIndex(folder.id, targetIdx)
+                                                }
+                                            }
+                                        )
+                                    }
+
                                 FolderTile(
                                     folder = folder,
                                     appsInFolder = uiState.appsInFolder(folder.id),
@@ -558,7 +618,7 @@ fun HomeScreenContent(
                                     onDelete = { folderToDelete = folder },
                                     useBannerHeight = settings.useBannerCards,
                                     isEditMode = isEditMode,
-                                    isDropTargetActive = isEditMode && selectedAppForMovePkg != null,
+                                    isDropTargetActive = isAppDraggedOverThisFolder || (isEditMode && selectedAppForMovePkg != null),
                                     onDropSelectedApp = {
                                         val movingPkg = selectedAppForMovePkg
                                         if (movingPkg != null) {
@@ -571,10 +631,7 @@ fun HomeScreenContent(
                                         isEditMode = !isEditMode
                                         if (!isEditMode) selectedAppForMovePkg = null
                                     },
-                                    canMoveLeft = canReorder && index > 0,
-                                    canMoveRight = canReorder && index < filteredFolders.lastIndex,
-                                    onMoveLeft = { onMoveFolderOrder(folder.id, -1) },
-                                    onMoveRight = { onMoveFolderOrder(folder.id, 1) }
+                                    modifier = folderDragMod
                                 )
                             }
 
@@ -584,6 +641,70 @@ fun HomeScreenContent(
                                 contentType = { _, _ -> "app" }
                             ) { index, pinned ->
                                 val installed = uiState.installedAppsMap[pinned.packageName]
+                                val appKey = "app_${pinned.packageName}"
+                                val isDraggingApp = draggingKey == appKey
+                                val appDragMod = Modifier
+                                    .zIndex(if (isDraggingApp) 10f else 0f)
+                                    .onGloballyPositioned { coords ->
+                                        itemBounds[appKey] = coords.boundsInRoot()
+                                    }
+                                    .graphicsLayer {
+                                        if (isDraggingApp) {
+                                            translationX = dragOffset.x
+                                            translationY = dragOffset.y
+                                            scaleX = 1.07f
+                                            scaleY = 1.07f
+                                        }
+                                    }
+                                    .pointerInput(isEditMode, canReorder, pinned.packageName, filteredRootApps.size, filteredFolders.size) {
+                                        if (!isEditMode || !canReorder) return@pointerInput
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingKey = appKey
+                                                dragOffset = Offset.Zero
+                                                hoveredDropFolderId = null
+                                            },
+                                            onDragEnd = {
+                                                val dropFolderId = hoveredDropFolderId
+                                                if (dropFolderId != null) {
+                                                    val targetFolder = filteredFolders.firstOrNull { it.id == dropFolderId }
+                                                    onMoveAppToFolder(pinned.packageName, dropFolderId)
+                                                    if (targetFolder != null) {
+                                                        onNotify("Перенесено в папку «${targetFolder.name}»")
+                                                    }
+                                                }
+                                                hoveredDropFolderId = null
+                                                draggingKey = null
+                                                dragOffset = Offset.Zero
+                                            },
+                                            onDragCancel = {
+                                                hoveredDropFolderId = null
+                                                draggingKey = null
+                                                dragOffset = Offset.Zero
+                                            },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount
+                                                val myCenter = itemBounds[appKey]?.center ?: return@detectDragGestures
+                                                val pointerPos = myCenter + dragOffset
+
+                                                val overFolder = filteredFolders.firstOrNull { f ->
+                                                    itemBounds["folder_${f.id}"]?.contains(pointerPos) == true
+                                                }
+                                                hoveredDropFolderId = overFolder?.id
+                                                if (overFolder != null) return@detectDragGestures
+
+                                                val targetIdx = filteredRootApps.indexOfFirst { other ->
+                                                    other.packageName != pinned.packageName &&
+                                                        itemBounds["app_${other.packageName}"]?.contains(pointerPos) == true
+                                                }
+                                                if (targetIdx >= 0 && targetIdx != index) {
+                                                    onMovePinnedAppToIndex(pinned.packageName, targetIdx)
+                                                }
+                                            }
+                                        )
+                                    }
+
                                 AppTile(
                                     packageName = pinned.packageName,
                                     label = uiState.resolveLabel(pinned),
@@ -611,17 +732,14 @@ fun HomeScreenContent(
                                         isEditMode = !isEditMode
                                         if (!isEditMode) selectedAppForMovePkg = null
                                     },
-                                    canMoveLeft = canReorder && index > 0,
-                                    canMoveRight = canReorder && index < filteredRootApps.lastIndex,
-                                    onMoveLeft = { onMovePinnedAppOrder(pinned.packageName, -1) },
-                                    onMoveRight = { onMovePinnedAppOrder(pinned.packageName, 1) },
                                     onChangeCustomIcon = {
                                         iconPickerTargetPkg = pinned.packageName
                                         customIconLauncher.launch(arrayOf("image/*"))
                                     },
                                     onResetCustomIcon = { onClearCustomAppIcon(pinned.packageName) },
                                     metaStoreUpdate = uiState.metaStoreUpdates[pinned.packageName],
-                                    onOpenMetaStoreUpdate = onOpenMetaStoreUpdate
+                                    onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
+                                    modifier = appDragMod
                                 )
                             }
                         }
@@ -660,7 +778,7 @@ fun HomeScreenContent(
             onRenameApp = { appToRename = it },
             onUnpinApp = { onUnpinApp(it.packageName) },
             useBannerCards = settings.useBannerCards,
-            onMoveAppOrder = onMovePinnedAppOrder,
+            onMoveAppToIndex = onMovePinnedAppToIndex,
             onChangeAppCustomIcon = { pinned ->
                 iconPickerTargetPkg = pinned.packageName
                 customIconLauncher.launch(arrayOf("image/*"))

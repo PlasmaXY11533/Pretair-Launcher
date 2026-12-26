@@ -26,11 +26,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Image
@@ -465,30 +464,6 @@ fun AppTile(
                         }
                     )
                 }
-                if (canMoveLeft && onMoveLeft != null) {
-                    DropdownMenuItem(
-                        text = { Text("Сдвинуть влево", color = PretairColors.TextPrimary) },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = PretairColors.TextSecondary)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onMoveLeft()
-                        }
-                    )
-                }
-                if (canMoveRight && onMoveRight != null) {
-                    DropdownMenuItem(
-                        text = { Text("Сдвинуть вправо", color = PretairColors.TextPrimary) },
-                        leadingIcon = {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = PretairColors.TextSecondary)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onMoveRight()
-                        }
-                    )
-                }
                 if (onChangeCustomIcon != null) {
                     DropdownMenuItem(
                         text = { Text("Сменить иконку / баннер", color = PretairColors.TextPrimary) },
@@ -544,65 +519,22 @@ fun AppTile(
             }
         }
 
-        if (isEditMode && (onMoveLeft != null || onMoveRight != null)) {
-            Row(
+        if (isEditMode) {
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(bottom = 6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
             ) {
-                IconButton(
-                    onClick = { onMoveLeft?.invoke() },
-                    enabled = canMoveLeft,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (canMoveLeft) appearance.accent else Color.White.copy(alpha = 0.12f))
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Сдвинуть влево",
-                        tint = if (canMoveLeft) Color.White else PretairColors.TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                if (onSelectForMove != null) {
-                    IconButton(
-                        onClick = onSelectForMove,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(
-                                if (isSelectedForMove) PretairColors.Success
-                                else Color.White.copy(alpha = 0.16f)
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
-                            contentDescription = "В папку",
-                            tint = if (isSelectedForMove) Color(0xFF062318) else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = { onMoveRight?.invoke() },
-                    enabled = canMoveRight,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(if (canMoveRight) appearance.accent else Color.White.copy(alpha = 0.12f))
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                        contentDescription = "Сдвинуть вправо",
-                        tint = if (canMoveRight) Color.White else PretairColors.TextMuted,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.DragIndicator,
+                    contentDescription = "Перетащите для перемещения",
+                    tint = if (isSelectedForMove) PretairColors.Success else Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }
