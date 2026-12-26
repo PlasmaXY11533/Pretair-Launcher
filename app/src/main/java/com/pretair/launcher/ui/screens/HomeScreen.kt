@@ -33,6 +33,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -1981,6 +1983,57 @@ private fun FloatingDockBar(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
                 .width(totalWidthDp)
                 .height(iconSizeDp)
+                .pointerInput(isEditMode) {
+                    if (!isEditMode) return@pointerInput
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val list = workingDock
+                        if (list.isEmpty()) return@awaitEachGesture
+
+                        // Exact slot hit-test inside stationary dock container (instant grab, zero touchSlop!)
+                        val hitIdx = (down.position.x / slotPitchPx).toInt().coerceIn(0, list.lastIndex)
+                        val slotStartX = hitIdx * slotPitchPx
+                        val grabbedApp = list[hitIdx]
+                        draggingPkg = grabbedApp.packageName
+                        dragGrabOffset = Offset(
+                            x = (down.position.x - slotStartX).coerceIn(0f, iconSizePx),
+                            y = down.position.y.coerceIn(0f, iconSizePx)
+                        )
+                        dragPointerInBar = down.position
+                        down.consume()
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                    ?: event.changes.firstOrNull()
+                                    ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                change.consume()
+                                dragPointerInBar = change.position
+
+                                val currentList = workingDock
+                                val fromIdx = currentList.indexOfFirst { it.packageName == grabbedApp.packageName }
+                                if (fromIdx >= 0) {
+                                    val draggedCenterX = dragPointerInBar.x - dragGrabOffset.x + iconSizePx * 0.5f
+                                    val bestIdx = (draggedCenterX / slotPitchPx).toInt().coerceIn(0, currentList.lastIndex)
+                                    if (bestIdx != fromIdx) {
+                                        val mutable = currentList.toMutableList()
+                                        val moved = mutable.removeAt(fromIdx)
+                                        mutable.add(bestIdx, moved)
+                                        workingDock = mutable
+                                    }
+                                }
+                            }
+                        } finally {
+                            onSaveDockOrder(workingDock.map { it.packageName })
+                            draggingPkg = null
+                        }
+                    }
+                }
         ) {
             workingDock.forEachIndexed { index, app ->
                 key(app.packageName) {
@@ -2026,45 +2079,6 @@ private fun FloatingDockBar(
                                 val s = if (isHovered && !isEditMode) 1.15f else 1f
                                 scaleX = s
                                 scaleY = s
-                            }
-                            .pointerInput(isEditMode, app.packageName) {
-                                if (!isEditMode) return@pointerInput
-                                detectDragGestures(
-                                    onDragStart = { localOffset ->
-                                        val currentIdx = workingDock.indexOfFirst { it.packageName == app.packageName }
-                                        if (currentIdx < 0) return@detectDragGestures
-                                        draggingPkg = app.packageName
-                                        dragGrabOffset = localOffset
-                                        dragPointerInBar = Offset(currentIdx * slotPitchPx + localOffset.x, localOffset.y)
-                                    },
-                                    onDragEnd = {
-                                        onSaveDockOrder(workingDock.map { it.packageName })
-                                        draggingPkg = null
-                                    },
-                                    onDragCancel = {
-                                        onSaveDockOrder(workingDock.map { it.packageName })
-                                        draggingPkg = null
-                                    },
-                                    onDrag = { change, amount ->
-                                        change.consume()
-                                        if (draggingPkg != app.packageName) return@detectDragGestures
-                                        dragPointerInBar += amount
-
-                                        val list = workingDock
-                                        val fromIdx = list.indexOfFirst { it.packageName == app.packageName }
-                                        if (fromIdx < 0) return@detectDragGestures
-
-                                        val draggedCenterX = dragPointerInBar.x - dragGrabOffset.x + iconSizePx * 0.5f
-                                        val bestIdx = (draggedCenterX / slotPitchPx).toInt().coerceIn(0, list.lastIndex)
-
-                                        if (bestIdx != fromIdx) {
-                                            val mutable = list.toMutableList()
-                                            val moved = mutable.removeAt(fromIdx)
-                                            mutable.add(bestIdx, moved)
-                                            workingDock = mutable
-                                        }
-                                    }
-                                )
                             }
                             .hoverable(interactionSource)
                             .then(
