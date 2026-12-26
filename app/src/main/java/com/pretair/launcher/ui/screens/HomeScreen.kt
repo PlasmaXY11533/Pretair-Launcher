@@ -100,6 +100,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -1946,127 +1947,186 @@ private fun FloatingDockBar(
 ) {
     val appearance = LocalPretairAppearance.current
     val shape = RoundedCornerShape((24f * appearance.cornerRadiusScale).dp)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val iconSizeDp = 52.dp
+    val gapDp = 14.dp
+    val iconSizePx = with(density) { iconSizeDp.toPx() }
+    val slotPitchPx = with(density) { (iconSizeDp + gapDp).toPx() }
 
     var workingDock by remember { mutableStateOf(dockApps) }
     var draggingPkg by remember { mutableStateOf<String?>(null) }
     var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
-    var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
-    var lastSwapMs by remember { mutableStateOf(0L) }
-    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+    var dragPointerInBar by remember { mutableStateOf(Offset.Zero) }
 
     LaunchedEffect(dockApps, draggingPkg) {
         if (draggingPkg == null) workingDock = dockApps
     }
 
-    Row(
-        modifier = modifier
-            .pretairSurface(
-                appearance = appearance,
-                shape = shape,
-                isHovered = isEditMode,
-                isAccentTinted = true,
-                useHazeBackdrop = true,
-                borderWidth = if (isEditMode) 1.5.dp else 1.2.dp
-            )
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        workingDock.forEachIndexed { index, app ->
-            val interactionSource = remember { MutableInteractionSource() }
-            val isHovered by interactionSource.collectIsHoveredAsState()
-            val isDragging = draggingPkg == app.packageName
-            val currentBounds = itemBounds[app.packageName]
-            val phaseSign = if (index % 2 == 0) 1f else -1f
-            val jiggleDeg = if (isEditMode && !isDragging) jiggleBase * 2.1f * phaseSign else 0f
+    val totalWidthDp = if (workingDock.isEmpty()) 0.dp else {
+        iconSizeDp * workingDock.size + gapDp * (workingDock.size - 1)
+    }
 
-            Box(
-                modifier = Modifier
-                    .zIndex(if (isDragging) 15f else 0f)
-                    .onGloballyPositioned { coords ->
-                        itemBounds[app.packageName] = coords.boundsInRoot()
-                    }
-                    .graphicsLayer {
-                        rotationZ = jiggleDeg
-                        if (isDragging && currentBounds != null) {
-                            val targetTopLeft = dragPointerInRoot - dragGrabOffset
-                            translationX = targetTopLeft.x - currentBounds.left
-                            translationY = targetTopLeft.y - currentBounds.top
-                            scaleX = 1.18f
-                            scaleY = 1.18f
-                            shadowElevation = 20f
-                        } else {
-                            val s = if (isHovered && !isEditMode) 1.15f else 1f
-                            scaleX = s
-                            scaleY = s
-                        }
-                    }
-                    .pointerInput(isEditMode, app.packageName) {
-                        if (!isEditMode) return@pointerInput
-                        detectDragGestures(
-                            onDragStart = { localOffset ->
-                                val startRect = itemBounds[app.packageName] ?: return@detectDragGestures
-                                draggingPkg = app.packageName
-                                dragGrabOffset = localOffset
-                                dragPointerInRoot = startRect.topLeft + localOffset
-                                lastSwapMs = 0L
-                            },
-                            onDragEnd = {
-                                onSaveDockOrder(workingDock.map { it.packageName })
-                                draggingPkg = null
-                            },
-                            onDragCancel = {
-                                onSaveDockOrder(workingDock.map { it.packageName })
-                                draggingPkg = null
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                if (draggingPkg != app.packageName) return@detectDragGestures
-                                dragPointerInRoot += amount
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - lastSwapMs < 110L) return@detectDragGestures
+    Box(modifier = modifier) {
+        // Dock surface + mathematically slotted icons (zero layout/bounds feedback loop!)
+        Box(
+            modifier = Modifier
+                .pretairSurface(
+                    appearance = appearance,
+                    shape = shape,
+                    isHovered = isEditMode,
+                    isAccentTinted = true,
+                    useHazeBackdrop = true,
+                    borderWidth = if (isEditMode) 1.5.dp else 1.2.dp
+                )
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .width(totalWidthDp)
+                .height(iconSizeDp)
+        ) {
+            workingDock.forEachIndexed { index, app ->
+                key(app.packageName) {
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isHovered by interactionSource.collectIsHoveredAsState()
+                    val isDragging = draggingPkg == app.packageName
+                    val phaseSign = if (index % 2 == 0) 1f else -1f
+                    val jiggleDeg = if (isEditMode && !isDragging) jiggleBase * 2.1f * phaseSign else 0f
 
-                                val list = workingDock
-                                val fromIdx = list.indexOfFirst { it.packageName == app.packageName }
-                                if (fromIdx < 0) return@detectDragGestures
+                    val animatedSlotX by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = index * slotPitchPx,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                        ),
+                        label = "dockSlotX_${app.packageName}"
+                    )
 
-                                val bestIdx = list.indices.minByOrNull { idx ->
-                                    val r = itemBounds[list[idx].packageName]
-                                    if (r == null) Float.MAX_VALUE
-                                    else kotlin.math.abs(dragPointerInRoot.x - r.center.x)
-                                } ?: fromIdx
-
-                                if (bestIdx != fromIdx) {
-                                    lastSwapMs = now
-                                    val mutable = list.toMutableList()
-                                    val moved = mutable.removeAt(fromIdx)
-                                    mutable.add(bestIdx, moved)
-                                    workingDock = mutable
+                    // Empty highlighted placeholder slot where the dragged icon will land
+                    if (isDragging) {
+                        Box(
+                            modifier = Modifier
+                                .size(iconSizeDp)
+                                .graphicsLayer {
+                                    translationX = animatedSlotX
                                 }
-                            }
+                                .clip(RoundedCornerShape((14f * appearance.cornerRadiusScale).dp))
+                                .border(
+                                    width = 1.5.dp,
+                                    color = appearance.accent.copy(alpha = 0.55f),
+                                    shape = RoundedCornerShape((14f * appearance.cornerRadiusScale).dp)
+                                )
+                                .background(appearance.accent.copy(alpha = 0.12f))
                         )
                     }
-                    .hoverable(interactionSource)
-                    .then(
-                        if (!isEditMode) {
-                            Modifier.clickable(
-                                interactionSource = interactionSource,
-                                indication = null
-                            ) { onLaunchApp(app.packageName) }
-                        } else {
-                            Modifier
-                        }
-                    )
-            ) {
-                AppIconImage(
-                    packageName = app.packageName,
-                    label = app.label,
-                    getCachedIcon = getCachedIcon,
-                    loadIcon = loadIcon,
-                    size = 52.dp,
-                    cornerRadius = (14f * appearance.cornerRadiusScale).dp,
-                    iconVersion = storeIconVersions[app.packageName] ?: 0
+
+                    Box(
+                        modifier = Modifier
+                            .size(iconSizeDp)
+                            .graphicsLayer {
+                                translationX = animatedSlotX
+                                rotationZ = jiggleDeg
+                                alpha = if (isDragging) 0f else 1f
+                                val s = if (isHovered && !isEditMode) 1.15f else 1f
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .pointerInput(isEditMode, app.packageName) {
+                                if (!isEditMode) return@pointerInput
+                                detectDragGestures(
+                                    onDragStart = { localOffset ->
+                                        val currentIdx = workingDock.indexOfFirst { it.packageName == app.packageName }
+                                        if (currentIdx < 0) return@detectDragGestures
+                                        draggingPkg = app.packageName
+                                        dragGrabOffset = localOffset
+                                        dragPointerInBar = Offset(currentIdx * slotPitchPx + localOffset.x, localOffset.y)
+                                    },
+                                    onDragEnd = {
+                                        onSaveDockOrder(workingDock.map { it.packageName })
+                                        draggingPkg = null
+                                    },
+                                    onDragCancel = {
+                                        onSaveDockOrder(workingDock.map { it.packageName })
+                                        draggingPkg = null
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        if (draggingPkg != app.packageName) return@detectDragGestures
+                                        dragPointerInBar += amount
+
+                                        val list = workingDock
+                                        val fromIdx = list.indexOfFirst { it.packageName == app.packageName }
+                                        if (fromIdx < 0) return@detectDragGestures
+
+                                        val draggedCenterX = dragPointerInBar.x - dragGrabOffset.x + iconSizePx * 0.5f
+                                        val bestIdx = (draggedCenterX / slotPitchPx).toInt().coerceIn(0, list.lastIndex)
+
+                                        if (bestIdx != fromIdx) {
+                                            val mutable = list.toMutableList()
+                                            val moved = mutable.removeAt(fromIdx)
+                                            mutable.add(bestIdx, moved)
+                                            workingDock = mutable
+                                        }
+                                    }
+                                )
+                            }
+                            .hoverable(interactionSource)
+                            .then(
+                                if (!isEditMode) {
+                                    Modifier.clickable(
+                                        interactionSource = interactionSource,
+                                        indication = null
+                                    ) { onLaunchApp(app.packageName) }
+                                } else {
+                                    Modifier
+                                }
+                            )
+                    ) {
+                        AppIconImage(
+                            packageName = app.packageName,
+                            label = app.label,
+                            getCachedIcon = getCachedIcon,
+                            loadIcon = loadIcon,
+                            size = iconSizeDp,
+                            cornerRadius = (14f * appearance.cornerRadiusScale).dp,
+                            iconVersion = storeIconVersions[app.packageName] ?: 0
+                        )
+                    }
+                }
+            }
+        }
+
+        // Floating Ghost Copy rendered ABOVE the entire dock (never overlaps/clips under neighbors)
+        val activePkg = draggingPkg
+        if (activePkg != null) {
+            val activeApp = workingDock.firstOrNull { it.packageName == activePkg }
+            if (activeApp != null) {
+                val padStartPx = with(density) { 16.dp.toPx() }
+                val padTopPx = with(density) { 10.dp.toPx() }
+                val ghostTopLeft = Offset(
+                    x = padStartPx + dragPointerInBar.x - dragGrabOffset.x,
+                    y = padTopPx + dragPointerInBar.y - dragGrabOffset.y
                 )
+                Box(
+                    modifier = Modifier
+                        .zIndex(40f)
+                        .size(iconSizeDp)
+                        .graphicsLayer {
+                            translationX = ghostTopLeft.x
+                            translationY = ghostTopLeft.y
+                            scaleX = 1.16f
+                            scaleY = 1.16f
+                            shadowElevation = 24f
+                            this.shape = RoundedCornerShape((14f * appearance.cornerRadiusScale).dp)
+                            clip = true
+                        }
+                ) {
+                    AppIconImage(
+                        packageName = activeApp.packageName,
+                        label = activeApp.label,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
+                        size = iconSizeDp,
+                        cornerRadius = (14f * appearance.cornerRadiusScale).dp,
+                        iconVersion = storeIconVersions[activeApp.packageName] ?: 0
+                    )
+                }
             }
         }
     }
