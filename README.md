@@ -23,22 +23,48 @@
 ## Установка на Meta Quest
 
 1. Скачайте последний файл `Pretair-Launcher-*.apk` со страницы **[Releases](https://github.com/PlasmaXY11533/Pretair-Launcher/releases)**.
-2. Подключите шлем к ПК (с включённым режимом разработчика) и установите APK через **SideQuest** или **ADB** (PowerShell):
+2. Подключите шлем к ПК по USB (режим разработчика должен быть включён).
+3. **Наденьте шлем и подтвердите запрос «Разрешить отладку по USB»** (отметьте *«Всегда разрешать с этого компьютера»*).
+4. Установите APK через **SideQuest** (перетащите файл в окно SideQuest) или через **ADB** в PowerShell:
 
 ```powershell
-adb install -r Pretair-Launcher-v1.0.0.apk
+adb install -r Pretair-Launcher-v1.1.0.apk
 ```
 
-### Включение автозапуска (по желанию)
+---
 
-Чтобы лаунчер мог автоматически открываться после включения/сна шлема и перехватывать выбранный ярлык, выдайте ему системные права через ADB:
+## Включение автозапуска (по желанию)
+
+Чтобы лаунчер мог автоматически открываться после включения/сна шлема и перехватывать выбранный ярлык, выдайте ему права одним из двух способов:
+
+### Способ 1: Через SideQuest (проще всего, без установки ADB)
+1. Подключите шлем к ПК и откройте **SideQuest**.
+2. В правом верхнем углу нажмите иконку терминала (**Run ADB commands** → **Custom Command**).
+3. Выполните по очереди три команды:
+
+```text
+adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
+adb shell settings put secure enabled_accessibility_services com.pretair.launcher/com.pretair.launcher.system.LauncherAccessibilityService
+adb shell settings put secure accessibility_enabled 1
+```
+
+### Способ 2: Через PowerShell (Windows)
+Выполните в PowerShell:
 
 ```powershell
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
-adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
+adb shell settings put secure enabled_accessibility_services com.pretair.launcher/com.pretair.launcher.system.LauncherAccessibilityService
+adb shell settings put secure accessibility_enabled 1
 ```
 
-Проверить статус этих прав и скопировать команды можно в любой момент прямо внутри лаунчера в разделе **Настройки**.
+> **Если PowerShell пишет `Имя "adb" не распознано`:**
+> 1. Скачайте официальный [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) и распакуйте архив (например, в `C:\platform-tools`).
+> 2. Откройте PowerShell прямо в этой папке и запускайте команды через `.\adb.exe` вместо `adb`, либо добавьте папку `platform-tools` в переменную среды Windows `PATH` (после чего перезапустите PowerShell).
+>
+> **Если ADB пишет `device unauthorized`:**
+> Наденьте шлем и нажмите **«Разрешить»** в системном окне *«Разрешить отладку по USB»*.
+
+Проверить статус прав можно в любой момент внутри лаунчера в разделе **Настройки → Статус разрешений**.
 
 ---
 
@@ -47,4 +73,4 @@ adb shell settings put secure enabled_accessibility_services com.pretair.launche
 1. Нажмите **«+ Добавить»** и отметьте нужные игры и приложения (можно фильтровать по *Unknown Sources* и *VR*).
 2. Нажмите **«+ Папка»**, чтобы создать категорию (например, *VR Игры* или *Медиа*).
 3. Удерживайте карточку или нажмите **⋮**, чтобы переместить приложение в папку, переименовать или убрать с главного экрана.
-4. Откройте **Настройки** (иконка шестерёнки), чтобы выбрать стиль **Material 3 / Liquid Glass**, поставить свои обои или GIF и настроить автозапуск.
+4. Откройте **Настройки** (иконка шестерёнки), чтобы выбрать стиль **Material 3 / Liquid Glass**, поставить свои обои или GIF, настроить автозапуск или включить вкладку **«Системные процессы»** в разделе *Специальные расширения*.
