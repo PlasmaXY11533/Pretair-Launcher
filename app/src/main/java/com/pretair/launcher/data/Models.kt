@@ -65,6 +65,7 @@ data class LauncherSettings(
     val glassBlurDp: Float = 22f,
     val wallpaperPath: String? = null,
     val wallpaperDim: Float = 0.45f,
+    val seasonalEffect: String = "none",
     val useBannerCards: Boolean = false,
     val tintIconsWithAccent: Boolean = false,
     val showDock: Boolean = true,

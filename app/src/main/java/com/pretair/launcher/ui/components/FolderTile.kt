@@ -1,9 +1,14 @@
 package com.pretair.launcher.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -67,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -74,6 +80,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -274,7 +282,7 @@ fun FolderTile(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = "Опции папки",
+                    contentDescription = strings.folder,
                     tint = if (isHovered || menuBtnHovered || menuExpanded) {
                         PretairColors.TextPrimary
                     } else {
@@ -294,7 +302,7 @@ fun FolderTile(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                "Превью: ${sizeOption}×${sizeOption}",
+                                "${strings.previewLabel}: ${sizeOption}×${sizeOption}",
                                 color = if (selected) appearance.accentBright else PretairColors.TextPrimary
                             )
                         },
@@ -334,7 +342,7 @@ fun FolderTile(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Переименовать", color = PretairColors.TextPrimary) },
+                    text = { Text(strings.rename, color = PretairColors.TextPrimary) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.Edit,
@@ -348,7 +356,7 @@ fun FolderTile(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Удалить папку", color = PretairColors.Danger) },
+                    text = { Text(strings.deleteFolderMenu, color = PretairColors.Danger) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.DeleteOutline,
@@ -492,7 +500,11 @@ fun FolderTile(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (highlightDrop) "Перенести сюда" else "В эту папку",
+                        text = if (highlightDrop) {
+                            if (strings.isEnglish) "Drop here" else "Перенести сюда"
+                        } else {
+                            if (strings.isEnglish) "To folder" else "В эту папку"
+                        },
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = if (highlightDrop) Color(0xFF062318) else Color.White
                     )
@@ -574,16 +586,35 @@ fun FolderContentDialog(
     onUnpinApp: (PinnedApp) -> Unit,
     useBannerCards: Boolean = false,
     onMoveAppToIndex: (String, Int) -> Unit = { _, _ -> },
+    onSaveFolderAppsOrder: ((List<String>) -> Unit)? = null,
     onChangeAppCustomIcon: (PinnedApp) -> Unit = {},
     onResetAppCustomIcon: (PinnedApp) -> Unit = {}
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = com.pretair.launcher.ui.theme.LocalPretairStrings.current
     var isEditMode by remember { mutableStateOf(false) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var draggingPkg by remember { mutableStateOf<String?>(null) }
     var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
     var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
+    var dragGhostSize by remember { mutableStateOf(Size.Zero) }
     var lastSwapElapsedMs by remember { mutableStateOf(0L) }
+
+    var workingApps by remember { mutableStateOf(appsInFolder) }
+    LaunchedEffect(appsInFolder, draggingPkg) {
+        if (draggingPkg == null) workingApps = appsInFolder
+    }
+
+    val jiggleTransition = rememberInfiniteTransition(label = "folderEditJiggle")
+    val jiggleBase by jiggleTransition.animateFloat(
+        initialValue = -1f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 155, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "folderJiggleBase"
+    )
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -597,6 +628,7 @@ fun FolderContentDialog(
             color = appearance.tonalBackground,
             tonalElevation = 0.dp
         ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -622,11 +654,11 @@ fun FolderContentDialog(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Назад",
+                            contentDescription = strings.back,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Назад", style = MaterialTheme.typography.labelLarge)
+                        Text(strings.back, style = MaterialTheme.typography.labelLarge)
                     }
 
                     Spacer(modifier = Modifier.width(16.dp))
@@ -648,7 +680,7 @@ fun FolderContentDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${appsInFolder.size} прил. · Превью ${folder.previewGridSize}×${folder.previewGridSize}",
+                            text = "${workingApps.size} ${strings.appsShort} · ${strings.previewLabel} ${folder.previewGridSize}×${folder.previewGridSize}",
                             style = MaterialTheme.typography.labelMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -656,7 +688,13 @@ fun FolderContentDialog(
 
                     if (isEditMode) {
                         Button(
-                            onClick = { isEditMode = false },
+                            onClick = {
+                                if (draggingPkg != null && onSaveFolderAppsOrder != null) {
+                                    onSaveFolderAppsOrder(workingApps.map { it.packageName })
+                                }
+                                draggingPkg = null
+                                isEditMode = false
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PretairColors.Success,
                                 contentColor = Color(0xFF062318)
@@ -665,7 +703,7 @@ fun FolderContentDialog(
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                             modifier = Modifier.height(48.dp)
                         ) {
-                            Text("Готово", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                            Text(strings.done, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
                         }
                     } else {
                         Button(
@@ -684,7 +722,7 @@ fun FolderContentDialog(
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Добавить", style = MaterialTheme.typography.labelLarge)
+                            Text(strings.add, style = MaterialTheme.typography.labelLarge)
                         }
                     }
 
@@ -701,7 +739,7 @@ fun FolderContentDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Опции папки",
+                                contentDescription = strings.folder,
                                 tint = PretairColors.TextPrimary
                             )
                         }
@@ -716,7 +754,7 @@ fun FolderContentDialog(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            "Превью: ${sizeOption}×${sizeOption}",
+                                            "${strings.previewLabel}: ${sizeOption}×${sizeOption}",
                                             color = if (selected) appearance.accentBright else PretairColors.TextPrimary
                                         )
                                     },
@@ -735,7 +773,7 @@ fun FolderContentDialog(
                             }
                             HorizontalDivider(color = PretairColors.BorderSubtle)
                             DropdownMenuItem(
-                                text = { Text("Переименовать папку", color = PretairColors.TextPrimary) },
+                                text = { Text(strings.renameFolderTitle, color = PretairColors.TextPrimary) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Edit, null, tint = appearance.accent)
                                 },
@@ -745,7 +783,7 @@ fun FolderContentDialog(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Удалить папку", color = PretairColors.Danger) },
+                                text = { Text(strings.deleteFolderMenu, color = PretairColors.Danger) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.DeleteOutline, null, tint = PretairColors.Danger)
                                 },
@@ -760,7 +798,7 @@ fun FolderContentDialog(
 
                 HorizontalDivider(color = PretairColors.BorderSubtle)
 
-                if (appsInFolder.isEmpty()) {
+                if (workingApps.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -776,13 +814,13 @@ fun FolderContentDialog(
                             )
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
-                                text = "В этой папке пока пусто",
+                                text = strings.folderEmptyTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = PretairColors.TextPrimary
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Добавьте приложения кнопкой выше или перенесите их с главного экрана",
+                                text = strings.folderEmptySub,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = PretairColors.TextSecondary,
                                 textAlign = TextAlign.Center
@@ -799,30 +837,25 @@ fun FolderContentDialog(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        itemsIndexed(appsInFolder, key = { _, item -> item.packageName }) { index, pinned ->
+                        itemsIndexed(workingApps, key = { _, item -> item.packageName }) { index, pinned ->
                             val installed = installedAppsMap[pinned.packageName]
                             val isDragging = draggingPkg == pinned.packageName
-                            val currentBounds = itemBounds[pinned.packageName]
+                            val phaseSign = if (index % 2 == 0) 1f else -1f
+                            val phaseScale = 1.0f + ((index % 3) * 0.15f)
+                            val jiggleDeg = if (isEditMode && !isDragging) jiggleBase * 1.4f * phaseSign * phaseScale else 0f
+
                             val dragModifier = Modifier
-                                .then(
-                                    if (isDragging) Modifier.zIndex(20f)
-                                    else Modifier.animateItem(
-                                        fadeInSpec = null,
-                                        fadeOutSpec = null,
-                                        placementSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                                    ).zIndex(0f)
+                                .animateItem(
+                                    fadeInSpec = null,
+                                    fadeOutSpec = null,
+                                    placementSpec = spring(stiffness = Spring.StiffnessMediumLow)
                                 )
                                 .onGloballyPositioned { coords ->
                                     itemBounds[pinned.packageName] = coords.boundsInRoot()
                                 }
                                 .graphicsLayer {
-                                    if (isDragging && currentBounds != null) {
-                                        val targetTopLeft = dragPointerInRoot - dragGrabOffset
-                                        translationX = targetTopLeft.x - currentBounds.left
-                                        translationY = targetTopLeft.y - currentBounds.top
-                                        scaleX = 1.07f
-                                        scaleY = 1.07f
-                                    }
+                                    rotationZ = jiggleDeg
+                                    alpha = if (isDragging) 0f else 1f
                                 }
                                 .pointerInput(isEditMode, pinned.packageName) {
                                     if (!isEditMode) return@pointerInput
@@ -831,13 +864,20 @@ fun FolderContentDialog(
                                             val startRect = itemBounds[pinned.packageName] ?: return@detectDragGestures
                                             draggingPkg = pinned.packageName
                                             dragGrabOffset = localOffset
+                                            dragGhostSize = startRect.size
                                             dragPointerInRoot = startRect.topLeft + localOffset
                                             lastSwapElapsedMs = 0L
                                         },
                                         onDragEnd = {
+                                            if (onSaveFolderAppsOrder != null) {
+                                                onSaveFolderAppsOrder(workingApps.map { it.packageName })
+                                            }
                                             draggingPkg = null
                                         },
                                         onDragCancel = {
+                                            if (onSaveFolderAppsOrder != null) {
+                                                onSaveFolderAppsOrder(workingApps.map { it.packageName })
+                                            }
                                             draggingPkg = null
                                         },
                                         onDrag = { change, amount ->
@@ -845,50 +885,135 @@ fun FolderContentDialog(
                                             if (draggingPkg != pinned.packageName) return@detectDragGestures
                                             dragPointerInRoot += amount
                                             val now = SystemClock.elapsedRealtime()
-                                            if (now - lastSwapElapsedMs < 180L) return@detectDragGestures
+                                            if (now - lastSwapElapsedMs < 130L) return@detectDragGestures
 
-                                            val targetIdx = appsInFolder.indexOfFirst { other ->
-                                                other.packageName != pinned.packageName &&
-                                                    itemBounds[other.packageName]?.contains(dragPointerInRoot) == true
-                                            }
-                                            val fromIdx = appsInFolder.indexOfFirst { it.packageName == pinned.packageName }
-                                            if (targetIdx >= 0 && fromIdx >= 0 && targetIdx != fromIdx) {
+                                            val list = workingApps
+                                            val fromIdx = list.indexOfFirst { it.packageName == pinned.packageName }
+                                            if (fromIdx < 0) return@detectDragGestures
+
+                                            val bestIdx = list.indices.minByOrNull { idx ->
+                                                val r = itemBounds[list[idx].packageName]
+                                                if (r == null) Float.MAX_VALUE
+                                                else {
+                                                    val dx = dragPointerInRoot.x - r.center.x
+                                                    val dy = dragPointerInRoot.y - r.center.y
+                                                    dx * dx + dy * dy
+                                                }
+                                            } ?: fromIdx
+
+                                            if (bestIdx != fromIdx) {
                                                 lastSwapElapsedMs = now
-                                                onMoveAppToIndex(pinned.packageName, targetIdx)
+                                                val mutable = list.toMutableList()
+                                                val moved = mutable.removeAt(fromIdx)
+                                                mutable.add(bestIdx, moved)
+                                                workingApps = mutable
+                                                if (onSaveFolderAppsOrder == null) {
+                                                    onMoveAppToIndex(pinned.packageName, bestIdx)
+                                                }
                                             }
                                         }
                                     )
                                 }
 
+                            Box(
+                                modifier = if (isDragging) {
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height((if (useBannerCards) 148f else 174f).times(appearance.uiScale).dp)
+                                        .clip(RoundedCornerShape((22f * appearance.uiScale * appearance.cornerRadiusScale).dp))
+                                        .border(
+                                            width = 1.5.dp,
+                                            color = appearance.accent.copy(alpha = 0.45f),
+                                            shape = RoundedCornerShape((22f * appearance.uiScale * appearance.cornerRadiusScale).dp)
+                                        )
+                                        .background(appearance.accent.copy(alpha = 0.08f))
+                                } else {
+                                    Modifier
+                                }
+                            ) {
+                                AppTile(
+                                    packageName = pinned.packageName,
+                                    label = resolveLabel(pinned),
+                                    isVrApp = installed?.isVrApp == true,
+                                    isInFolder = true,
+                                    getCachedIcon = getCachedIcon,
+                                    loadIcon = loadIcon,
+                                    onLaunch = { onLaunchApp(pinned.packageName) },
+                                    onMoveToFolder = { onMoveApp(pinned) },
+                                    onRemoveFromFolder = { onRemoveAppFromFolder(pinned) },
+                                    onRename = { onRenameApp(pinned) },
+                                    onUnpin = { onUnpinApp(pinned) },
+                                    customIconPath = pinned.customIconPath,
+                                    useBannerCard = useBannerCards,
+                                    isEditMode = isEditMode,
+                                    onEnterEditMode = { isEditMode = true },
+                                    onChangeCustomIcon = { onChangeAppCustomIcon(pinned) },
+                                    onResetCustomIcon = { onResetAppCustomIcon(pinned) },
+                                    metaStoreUpdate = metaStoreUpdates[pinned.packageName],
+                                    onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
+                                    isInDock = pinned.packageName in dockPackages,
+                                    onToggleDock = { onToggleDock(pinned.packageName) },
+                                    iconVersion = storeIconVersions[pinned.packageName] ?: 0,
+                                    useHazeBackdrop = false,
+                                    modifier = dragModifier
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Floating ghost overlay inside FolderContentDialog
+            val activePkg = draggingPkg
+            if (activePkg != null && dragGhostSize.width > 0f && dragGhostSize.height > 0f) {
+                val pinned = workingApps.firstOrNull { it.packageName == activePkg }
+                if (pinned != null) {
+                    var dialogOrigin by remember { mutableStateOf(Offset.Zero) }
+                    val density = LocalDensity.current
+                    val ghostW = with(density) { dragGhostSize.width.toDp() }
+                    val ghostH = with(density) { dragGhostSize.height.toDp() }
+                    val topLeftInDialog = (dragPointerInRoot - dragGrabOffset) - dialogOrigin
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { dialogOrigin = it.boundsInRoot().topLeft }
+                            .zIndex(40f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(ghostW, ghostH)
+                                .graphicsLayer {
+                                    translationX = topLeftInDialog.x
+                                    translationY = topLeftInDialog.y
+                                    scaleX = 1.08f
+                                    scaleY = 1.08f
+                                    shadowElevation = 28f
+                                    shape = RoundedCornerShape((22f * appearance.uiScale * appearance.cornerRadiusScale).dp)
+                                    clip = true
+                                }
+                        ) {
                             AppTile(
                                 packageName = pinned.packageName,
                                 label = resolveLabel(pinned),
-                                isVrApp = installed?.isVrApp == true,
+                                isVrApp = installedAppsMap[pinned.packageName]?.isVrApp == true,
                                 isInFolder = true,
                                 getCachedIcon = getCachedIcon,
                                 loadIcon = loadIcon,
-                                onLaunch = { onLaunchApp(pinned.packageName) },
-                                onMoveToFolder = { onMoveApp(pinned) },
-                                onRemoveFromFolder = { onRemoveAppFromFolder(pinned) },
-                                onRename = { onRenameApp(pinned) },
-                                onUnpin = { onUnpinApp(pinned) },
+                                onLaunch = {},
+                                onMoveToFolder = {},
+                                onRemoveFromFolder = {},
+                                onRename = {},
+                                onUnpin = {},
                                 customIconPath = pinned.customIconPath,
                                 useBannerCard = useBannerCards,
-                                isEditMode = isEditMode,
-                                onEnterEditMode = { isEditMode = true },
-                                onChangeCustomIcon = { onChangeAppCustomIcon(pinned) },
-                                onResetCustomIcon = { onResetAppCustomIcon(pinned) },
-                                metaStoreUpdate = metaStoreUpdates[pinned.packageName],
-                                onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
-                                isInDock = pinned.packageName in dockPackages,
-                                onToggleDock = { onToggleDock(pinned.packageName) },
+                                isEditMode = false,
                                 iconVersion = storeIconVersions[pinned.packageName] ?: 0,
-                                useHazeBackdrop = false,
-                                modifier = dragModifier
+                                useHazeBackdrop = false
                             )
                         }
                     }
                 }
+            }
             }
         }
     }

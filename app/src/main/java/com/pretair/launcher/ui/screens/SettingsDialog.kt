@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
@@ -45,9 +46,12 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FilterVintage
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.LocalFlorist
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Park
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
@@ -167,6 +171,14 @@ private val GitHubLogoIcon: ImageVector by lazy {
     }.build()
 }
 
+private enum class SettingsTab {
+    APPEARANCE,
+    MEDIA,
+    SYSTEM,
+    EXTENSIONS,
+    UPDATES
+}
+
 @Composable
 fun SettingsDialog(
     settings: LauncherSettings,
@@ -205,6 +217,7 @@ fun SettingsDialog(
     var showAccentColorPicker by remember { mutableStateOf(false) }
     var showBackgroundColorPicker by remember { mutableStateOf(false) }
     var showClearHomeConfirm by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableStateOf(SettingsTab.APPEARANCE) }
     val dialogSnackbarHostState = remember { SnackbarHostState() }
     val isCheckingUpdates = updateState is UpdateBannerState.Checking
 
@@ -285,12 +298,12 @@ fun SettingsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Настройки Pretair",
+                            text = "${strings.settings} · Pretair",
                             style = MaterialTheme.typography.titleLarge,
                             color = PretairColors.TextPrimary
                         )
                         Text(
-                            text = "Внешний вид, обои, автозапуск и системные разрешения",
+                            text = strings.settingsSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -305,7 +318,7 @@ fun SettingsDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Закрыть",
+                            contentDescription = strings.close,
                             tint = PretairColors.TextPrimary
                         )
                     }
@@ -327,16 +340,92 @@ fun SettingsDialog(
                     )
                 }
 
-                // Body
-                Column(
+                // Body with Left Sidebar Tabs + Scrollable Content Pane
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
+                ) {
+                    // Left Tab Navigation Rail (16:9 friendly)
+                    Column(
+                        modifier = Modifier
+                            .width(230.dp)
+                            .fillMaxHeight()
+                            .background(appearance.tonalSurfaceElevated.copy(alpha = 0.72f))
+                            .padding(horizontal = 12.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val tabs = listOf(
+                            Triple(SettingsTab.APPEARANCE, strings.tabAppearance, Icons.Rounded.Palette),
+                            Triple(SettingsTab.MEDIA, strings.tabMedia, Icons.Rounded.Image),
+                            Triple(SettingsTab.SYSTEM, strings.tabSystem, Icons.Rounded.Security),
+                            Triple(SettingsTab.EXTENSIONS, strings.tabExtensions, Icons.Rounded.Tune),
+                            Triple(SettingsTab.UPDATES, strings.tabUpdates, Icons.Rounded.SystemUpdate)
+                        )
+                        tabs.forEach { (tab, label, icon) ->
+                            val isSelected = selectedTab == tab
+                            val showDot = tab == SettingsTab.SYSTEM && (!hasOverlayPermission || !isAccessibilityEnabled)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSelected) appearance.accentSoft else Color.Transparent)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 0.dp,
+                                        color = if (isSelected) appearance.accent else Color.Transparent,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable { selectedTab = tab }
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (isSelected) appearance.accentBright else PretairColors.TextSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                    ),
+                                    color = if (isSelected) appearance.accentBright else PretairColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (showDot) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(PretairColors.Warning)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(PretairColors.BorderSubtle)
+                    )
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
                         .padding(24.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
-                    // Section 0: Appearance (Material 3 / Liquid Glass, Color, Scale, Opacity, Wallpaper/GIF)
+                    if (selectedTab == SettingsTab.APPEARANCE) {
+                    // Section 0: Appearance (Material 3 / Liquid Glass, Color, Scale, Opacity)
                     SettingsSectionCard(
                         title = strings.appearance,
                         icon = Icons.Rounded.Palette,
@@ -558,7 +647,7 @@ fun SettingsDialog(
                         ) {
                             StyleOptionCard(
                                 title = "Material 3",
-                                subtitle = "Чёткие тональные поверхности",
+                                subtitle = strings.materialSubtitle,
                                 icon = Icons.Rounded.Layers,
                                 selected = settings.uiStyle == UiStyle.MATERIAL3,
                                 onClick = {
@@ -568,7 +657,7 @@ fun SettingsDialog(
                             )
                             StyleOptionCard(
                                 title = "Liquid Glass",
-                                subtitle = "Живой blur и стеклянные блики",
+                                subtitle = strings.glassSubtitle,
                                 icon = Icons.Rounded.AutoAwesome,
                                 selected = settings.uiStyle == UiStyle.LIQUID_GLASS,
                                 onClick = {
@@ -581,7 +670,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(18.dp))
 
                         Text(
-                            text = "Акцентный цвет",
+                            text = strings.accentColor,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = PretairColors.TextPrimary
                         )
@@ -612,7 +701,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(16.dp))
 
                         Text(
-                            text = "Цвет фона",
+                            text = strings.backgroundColor,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = PretairColors.TextPrimary
                         )
@@ -670,7 +759,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         LabeledSliderRow(
-                            title = "Размер иконок внутри плиток",
+                            title = strings.iconSize,
                             valueText = "${(settings.iconScale * 100).roundToInt()}%",
                             value = settings.iconScale,
                             valueRange = 0.85f..1.4f,
@@ -683,7 +772,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         LabeledSliderRow(
-                            title = "Масштаб текста",
+                            title = strings.textScale,
                             valueText = "${(settings.fontScale * 100).roundToInt()}%",
                             value = settings.fontScale,
                             valueRange = 0.85f..1.25f,
@@ -696,7 +785,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "Шрифт интерфейса",
+                            text = strings.fontLabel,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = PretairColors.TextPrimary
                         )
@@ -704,9 +793,9 @@ fun SettingsDialog(
 
                         val fontOptions = listOf(
                             "ndot77" to "Ndot 77",
-                            "system" to "Системный",
-                            "mono" to "Моно",
-                            "custom" to (settings.customFontName?.take(14) ?: "Свой TTF")
+                            "system" to strings.fontSystem,
+                            "mono" to strings.fontMono,
+                            "custom" to (settings.customFontName?.take(14) ?: strings.fontCustom)
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -751,7 +840,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         LabeledSliderRow(
-                            title = "Непрозрачность карточек и шапки",
+                            title = strings.opacity,
                             valueText = "${(settings.surfaceOpacity * 100).roundToInt()}%",
                             value = settings.surfaceOpacity,
                             valueRange = 0.25f..1.0f,
@@ -764,7 +853,7 @@ fun SettingsDialog(
                         if (settings.uiStyle == UiStyle.LIQUID_GLASS) {
                             Spacer(modifier = Modifier.height(10.dp))
                             LabeledSliderRow(
-                                title = "Сила размытия Liquid Glass",
+                                title = strings.blurStrength,
                                 valueText = "${settings.glassBlurDp.roundToInt()} dp",
                                 value = settings.glassBlurDp,
                                 valueRange = 8f..36f,
@@ -780,8 +869,8 @@ fun SettingsDialog(
                         )
 
                         SettingSwitchRow(
-                            title = "Монохромные иконки (в цвет акцента)",
-                            subtitle = "Перекрашивает все иконки приложений в стиль выбранного акцентного цвета (как на iOS 18)",
+                            title = strings.monochromeIcons,
+                            subtitle = strings.monochromeSubtitle,
                             checked = settings.tintIconsWithAccent,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(tintIconsWithAccent = enabled) }
@@ -792,7 +881,7 @@ fun SettingsDialog(
 
                         SettingSwitchRow(
                             title = strings.bannerCards,
-                            subtitle = "Отображает игры в виде широких обложек; для каждой игры можно поставить свою картинку в меню ⋮",
+                            subtitle = strings.bannerSubtitle,
                             checked = settings.useBannerCards,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(useBannerCards = enabled) }
@@ -803,7 +892,7 @@ fun SettingsDialog(
 
                         SettingSwitchRow(
                             title = strings.showDock,
-                            subtitle = "Закрепляет до 6 избранных приложений в плавающей панели внизу экрана (добавляется через меню ⋮)",
+                            subtitle = strings.showDockSubtitle,
                             checked = settings.showDock,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(showDock = enabled) }
@@ -814,18 +903,20 @@ fun SettingsDialog(
 
                         SettingSwitchRow(
                             title = strings.showHomeWidgets,
-                            subtitle = "Показывает компактную полосу CPU / RAM / Свободное место прямо на главном экране",
+                            subtitle = strings.showHomeWidgetsSubtitle,
                             checked = settings.showHomeWidgets,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(showHomeWidgets = enabled) }
                             }
                         )
+                    }
+                    } // end APPEARANCE tab
 
-                        HorizontalDivider(
-                            color = PretairColors.BorderSubtle,
-                            modifier = Modifier.padding(vertical = 14.dp)
-                        )
-
+                    if (selectedTab == SettingsTab.MEDIA) {
+                    SettingsSectionCard(
+                        title = strings.wallpaperTitle,
+                        icon = Icons.Rounded.Image
+                    ) {
                         // Wallpaper / GIF / Video picker
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -848,19 +939,19 @@ fun SettingsDialog(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Обои (фото, GIF или видео)",
+                                    text = strings.wallpaperTitle,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                     color = PretairColors.TextPrimary
                                 )
                                 Text(
-                                    text = wallpaperFileName ?: "Стандартный переливающийся градиент",
+                                    text = wallpaperFileName ?: strings.wallpaperDefault,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = PretairColors.TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Форматы: PNG, JPG, WebP, GIF, MP4, WebM, MKV, MOV (звук видео отключается)",
+                                    text = strings.wallpaperFormats,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = PretairColors.TextMuted
                                 )
@@ -872,7 +963,7 @@ fun SettingsDialog(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.height(48.dp)
                                 ) {
-                                    Text("Сбросить", color = PretairColors.Danger)
+                                    Text(strings.reset, color = PretairColors.Danger)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
@@ -886,14 +977,14 @@ fun SettingsDialog(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Выбрать")
+                                Text(strings.choose)
                             }
                         }
 
                         if (settings.wallpaperPath != null) {
                             Spacer(modifier = Modifier.height(12.dp))
                             LabeledSliderRow(
-                                title = "Затемнение обоев",
+                                title = strings.wallpaperDim,
                                 valueText = "${(settings.wallpaperDim * 100).roundToInt()}%",
                                 value = settings.wallpaperDim,
                                 valueRange = 0f..0.85f,
@@ -905,14 +996,69 @@ fun SettingsDialog(
                         }
                     }
 
+                    // Seasonal effects overlay selector (Telegram-style)
+                    SettingsSectionCard(
+                        title = strings.seasonalTitle,
+                        icon = Icons.Rounded.AutoAwesome
+                    ) {
+                        val effects = listOf(
+                            Triple("none", strings.seasonalOff, Icons.Rounded.Close),
+                            Triple("snow", strings.seasonalSnow, Icons.Rounded.AcUnit),
+                            Triple("sakura", strings.seasonalSakura, Icons.Rounded.LocalFlorist),
+                            Triple("fireflies", strings.seasonalFireflies, Icons.Rounded.AutoAwesome),
+                            Triple("autumn", strings.seasonalAutumn, Icons.Rounded.Park)
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            effects.forEach { (id, label, icon) ->
+                                val selected = settings.seasonalEffect == id
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(78.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
+                                        .border(
+                                            if (selected) 1.5.dp else 1.dp,
+                                            if (selected) appearance.accent else appearance.tonalBorder,
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { onUpdateSettings { it.copy(seasonalEffect = id) } }
+                                        .padding(8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (selected) appearance.accentBright else PretairColors.TextSecondary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) appearance.accentBright else PretairColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    } // end MEDIA tab
+
+                    if (selectedTab == SettingsTab.SYSTEM) {
                     // Section 1: Auto-launch
                     SettingsSectionCard(
-                        title = "Автозапуск",
+                        title = strings.autostartTitle,
                         icon = Icons.Rounded.PowerSettingsNew
                     ) {
                         SettingSwitchRow(
-                            title = "Автозапуск при включении",
-                            subtitle = "Открывает Pretair через 7 сек. после полной перезагрузки шлема",
+                            title = strings.autoBootTitle,
+                            subtitle = strings.autoBootSub,
                             checked = settings.autoLaunchOnBoot,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(autoLaunchOnBoot = enabled) }
@@ -925,8 +1071,8 @@ fun SettingsDialog(
                         )
 
                         SettingSwitchRow(
-                            title = "Автозапуск после сна",
-                            subtitle = "Открывает лаунчер при пробуждении шлема (требуется Accessibility Service)",
+                            title = strings.autoWakeTitle,
+                            subtitle = strings.autoWakeSub,
                             checked = settings.autoLaunchOnWake,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(autoLaunchOnWake = enabled) }
@@ -936,11 +1082,11 @@ fun SettingsDialog(
 
                     // Section 2: Shortcut Hijack Trigger
                     SettingsSectionCard(
-                        title = "Быстрый запуск (перехват ярлыка)",
+                        title = strings.shortcutHijackTitle,
                         icon = Icons.Rounded.Bolt
                     ) {
                         Text(
-                            text = "Выберите любой системный ярлык (например, браузер или редко используемое приложение), чтобы его запуск мгновенно открывал Pretair.",
+                            text = strings.shortcutHijackSub,
                             style = MaterialTheme.typography.bodyMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -984,7 +1130,7 @@ fun SettingsDialog(
                                 }
                             } else {
                                 Text(
-                                    text = "Пакет-триггер не выбран",
+                                    text = strings.noTriggerSelected,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = PretairColors.TextMuted,
                                     modifier = Modifier.weight(1f)
@@ -999,7 +1145,7 @@ fun SettingsDialog(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.height(48.dp)
                                 ) {
-                                    Text("Сбросить", color = PretairColors.Danger)
+                                    Text(strings.reset, color = PretairColors.Danger)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                             }
@@ -1013,14 +1159,14 @@ fun SettingsDialog(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.height(48.dp)
                             ) {
-                                Text("Выбрать")
+                                Text(strings.choose)
                             }
                         }
                     }
 
                     // Section 3: Permission status
                     SettingsSectionCard(
-                        title = "Статус разрешений",
+                        title = strings.permissionsTitle,
                         icon = Icons.Rounded.Security,
                         headerAction = {
                             OutlinedButton(
@@ -1036,13 +1182,13 @@ fun SettingsDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Обновить", color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                Text(strings.refresh, color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     ) {
                         PermissionStatusRow(
-                            title = "SYSTEM_ALERT_WINDOW (Поверх окон)",
-                            description = "Позволяет открывать лаунчер из фоновых событий системы",
+                            title = "SYSTEM_ALERT_WINDOW",
+                            description = strings.overlayPermSub,
                             isGranted = hasOverlayPermission,
                             onOpenSettings = {
                                 runCatching {
@@ -1062,7 +1208,7 @@ fun SettingsDialog(
 
                         PermissionStatusRow(
                             title = "LauncherAccessibilityService",
-                            description = "Отслеживает пробуждение Quest и перехват выбранного ярлыка",
+                            description = strings.accessibilityPermSub,
                             isGranted = isAccessibilityEnabled,
                             onOpenSettings = {
                                 runCatching {
@@ -1079,8 +1225,8 @@ fun SettingsDialog(
                         )
 
                         PermissionStatusRow(
-                            title = "WRITE_SECURE_SETTINGS (Автовосстановление)",
-                            description = "Позволяет лаунчеру самому включать отслеживание пробуждения, если Horizon OS его сбросит",
+                            title = "WRITE_SECURE_SETTINGS",
+                            description = strings.writeSecureSub,
                             isGranted = hasWriteSecureSettings,
                             showActionWhenDenied = false,
                             onOpenSettings = {}
@@ -1112,28 +1258,30 @@ fun SettingsDialog(
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
-                                text = "Все нужные ADB-команды и инструкция находятся на GitHub",
+                                text = strings.adbGuideBanner,
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = PretairColors.TextPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = "Открыть GitHub",
+                                contentDescription = "GitHub",
                                 tint = appearance.accentBright,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
+                    } // end SYSTEM tab
 
+                    if (selectedTab == SettingsTab.EXTENSIONS) {
                     // Section 4: Advanced / Special Extensions
                     SettingsSectionCard(
-                        title = "Специальные расширения",
+                        title = strings.extensionsTitle,
                         icon = Icons.Rounded.Tune
                     ) {
                         SettingSwitchRow(
-                            title = "Показывать системные процессы",
-                            subtitle = "Добавляет отдельную вкладку «Системные процессы» в окне добавления приложений (скрытые службы Horizon OS и Android)",
+                            title = strings.systemProcsTitle,
+                            subtitle = strings.systemProcsSub,
                             checked = settings.showSystemProcesses,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(showSystemProcesses = enabled) }
@@ -1158,12 +1306,12 @@ fun SettingsDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Таймер игровой сессии (напоминание об отдыхе)",
+                                    text = strings.sessionTimerTitle,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                     color = PretairColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Показывает время в шлеме в шапке и напоминает сделать перерыв",
+                                    text = strings.sessionTimerSub,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = PretairColors.TextSecondary
                                 )
@@ -1174,14 +1322,14 @@ fun SettingsDialog(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.height(42.dp)
                                 ) {
-                                    Text("Сбросить", color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                    Text(strings.reset, color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        val timerPresets = listOf(0 to "Выкл", 30 to "30м", 45 to "45м", 60 to "60м", 90 to "90м", 120 to "120м")
+                        val timerPresets = listOf(0 to strings.timerOff, 30 to "30m", 45 to "45m", 60 to "60m", 90 to "90m", 120 to "120m")
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -1218,11 +1366,11 @@ fun SettingsDialog(
 
                     // Section 4.5: Backup & Restore JSON
                     SettingsSectionCard(
-                        title = "Резервная копия (JSON)",
+                        title = strings.backupTitle,
                         icon = Icons.Rounded.Save
                     ) {
                         Text(
-                            text = "Сохраните все папки, закреплённые приложения и настройки интерфейса в один JSON-файл — удобно при сбросе или переносе на другой шлем.",
+                            text = strings.backupSub,
                             style = MaterialTheme.typography.bodyMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -1244,7 +1392,7 @@ fun SettingsDialog(
                             ) {
                                 Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Экспорт в JSON")
+                                Text(strings.exportJson)
                             }
                             OutlinedButton(
                                 onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
@@ -1260,7 +1408,7 @@ fun SettingsDialog(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Импорт из JSON", color = PretairColors.TextPrimary)
+                                Text(strings.importJson, color = PretairColors.TextPrimary)
                             }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
@@ -1274,10 +1422,12 @@ fun SettingsDialog(
                             Text(strings.clearHome, color = PretairColors.Danger)
                         }
                     }
+                    } // end EXTENSIONS tab
 
+                    if (selectedTab == SettingsTab.UPDATES) {
                     // Section 5: Updates & About
                     SettingsSectionCard(
-                        title = "Обновления (GitHub Releases)",
+                        title = strings.updatesTitle,
                         icon = Icons.Rounded.SystemUpdate,
                         headerAction = {
                             IconButton(
@@ -1296,7 +1446,7 @@ fun SettingsDialog(
                             ) {
                                 Icon(
                                     imageVector = GitHubLogoIcon,
-                                    contentDescription = "Открыть репозиторий на GitHub",
+                                    contentDescription = "GitHub",
                                     tint = appearance.accentBright,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -1314,7 +1464,7 @@ fun SettingsDialog(
                                     color = PretairColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Репозиторий: github.com/${BuildConfig.GITHUB_REPO}",
+                                    text = "${strings.repoPrefix}: github.com/${BuildConfig.GITHUB_REPO}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = PretairColors.TextSecondary
                                 )
@@ -1338,11 +1488,13 @@ fun SettingsDialog(
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
-                                Text(if (isCheckingUpdates) "Проверка..." else "Проверить обновления")
+                                Text(if (isCheckingUpdates) strings.checkingUpdates else strings.checkUpdates)
                             }
                         }
                     }
+                    } // end UPDATES tab
                 }
+                } // end Row (sidebar + content)
                 }
 
                 // Floating snackbar ABOVE the settings dialog window
@@ -1379,7 +1531,7 @@ fun SettingsDialog(
 
     if (showAccentColorPicker) {
         HsvColorPickerDialog(
-            title = "Выберите акцентный цвет",
+            title = strings.accentColor,
             initialColor = Color(settings.accentColorHex),
             onConfirm = { chosen ->
                 val hex = (chosen.toArgb().toLong() and 0xFFFFFFFFL)
@@ -1392,7 +1544,7 @@ fun SettingsDialog(
 
     if (showBackgroundColorPicker) {
         HsvColorPickerDialog(
-            title = "Выберите цвет фона",
+            title = strings.backgroundColor,
             initialColor = Color(settings.backgroundColorHex),
             onConfirm = { chosen ->
                 val hex = (chosen.toArgb().toLong() and 0xFFFFFFFFL)
@@ -1502,6 +1654,7 @@ private fun HsvColorPickerDialog(
     onConfirm: (Color) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalPretairStrings.current
     val initialHsv = remember(initialColor) {
         FloatArray(3).also { android.graphics.Color.colorToHSV(initialColor.toArgb(), it) }
     }
@@ -1650,7 +1803,7 @@ private fun HsvColorPickerDialog(
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text("Отмена", color = PretairColors.TextSecondary)
+                        Text(strings.cancel, color = PretairColors.TextSecondary)
                     }
                     Button(
                         onClick = { onConfirm(selectedColor) },
@@ -1663,7 +1816,7 @@ private fun HsvColorPickerDialog(
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text("Применить", fontWeight = FontWeight.SemiBold)
+                        Text(strings.save, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1893,6 +2046,7 @@ private fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
 
     Row(
         modifier = Modifier
@@ -1938,6 +2092,7 @@ private fun PermissionStatusRow(
     onOpenSettings: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1970,7 +2125,7 @@ private fun PermissionStatusRow(
                 .padding(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Text(
-                text = if (isGranted) "Активно" else "Не активно",
+                text = if (isGranted) strings.active else strings.inactive,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (isGranted) PretairColors.Success else PretairColors.Warning
             )
@@ -2005,6 +2160,7 @@ private fun TriggerAppPickerDialog(
     onDismiss: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     var query by remember { mutableStateOf("") }
     val filtered = remember(installedApps, query) {
         val q = query.trim().lowercase()
@@ -2038,7 +2194,7 @@ private fun TriggerAppPickerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Выберите пакет-триггер",
+                        text = strings.pickTriggerTitle,
                         style = MaterialTheme.typography.titleLarge,
                         color = PretairColors.TextPrimary,
                         modifier = Modifier.weight(1f)
@@ -2050,7 +2206,7 @@ private fun TriggerAppPickerDialog(
                             .clip(RoundedCornerShape(12.dp))
                             .background(appearance.tonalSurfaceHover)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Закрыть", tint = PretairColors.TextPrimary)
+                        Icon(Icons.Rounded.Close, contentDescription = strings.close, tint = PretairColors.TextPrimary)
                     }
                 }
 
@@ -2058,7 +2214,7 @@ private fun TriggerAppPickerDialog(
                     value = query,
                     onValueChange = { query = it },
                     singleLine = true,
-                    placeholder = { Text("Поиск приложения...", color = PretairColors.TextMuted) },
+                    placeholder = { Text(strings.searchPlaceholder, color = PretairColors.TextMuted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, null, tint = PretairColors.TextSecondary) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = appearance.accent,

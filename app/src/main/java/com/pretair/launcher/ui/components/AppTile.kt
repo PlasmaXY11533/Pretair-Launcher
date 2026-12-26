@@ -430,7 +430,7 @@ fun AppTile(
                             .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "ОБНОВА",
+                            text = strings.updateBadge,
                             style = MaterialTheme.typography.labelSmall,
                             color = PretairColors.Success
                         )
@@ -476,7 +476,7 @@ fun AppTile(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                "Обновить в Meta Store (${metaStoreUpdate.latestVersionName})",
+                                "${strings.update} (Meta Store ${metaStoreUpdate.latestVersionName})",
                                 color = PretairColors.Success
                             )
                         },
@@ -494,7 +494,7 @@ fun AppTile(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Переместить в папку", color = PretairColors.TextPrimary) },
+                    text = { Text(strings.moveToFolder, color = PretairColors.TextPrimary) },
                     leadingIcon = {
                         Icon(
                             Icons.AutoMirrored.Rounded.DriveFileMove,
@@ -509,7 +509,7 @@ fun AppTile(
                 )
                 if (isInFolder) {
                     DropdownMenuItem(
-                        text = { Text("Убрать из папки", color = PretairColors.TextPrimary) },
+                        text = { Text(strings.removeFromFolder, color = PretairColors.TextPrimary) },
                         leadingIcon = {
                             Icon(
                                 Icons.Rounded.FolderOff,
@@ -542,7 +542,7 @@ fun AppTile(
                 }
                 if (onChangeCustomIcon != null) {
                     DropdownMenuItem(
-                        text = { Text("Сменить иконку / баннер", color = PretairColors.TextPrimary) },
+                        text = { Text(strings.changeIconBanner, color = PretairColors.TextPrimary) },
                         leadingIcon = {
                             Icon(Icons.Rounded.Image, null, tint = appearance.accent)
                         },
@@ -554,7 +554,7 @@ fun AppTile(
                 }
                 if (customIconFile != null && onResetCustomIcon != null) {
                     DropdownMenuItem(
-                        text = { Text("Сбросить иконку", color = PretairColors.TextPrimary) },
+                        text = { Text(strings.resetIcon, color = PretairColors.TextPrimary) },
                         leadingIcon = {
                             Icon(Icons.Rounded.Restore, null, tint = PretairColors.TextSecondary)
                         },
@@ -565,7 +565,7 @@ fun AppTile(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Переименовать", color = PretairColors.TextPrimary) },
+                    text = { Text(strings.rename, color = PretairColors.TextPrimary) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.Edit,
@@ -579,7 +579,7 @@ fun AppTile(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Убрать с главного экрана", color = PretairColors.Danger) },
+                    text = { Text(strings.unpinApp, color = PretairColors.Danger) },
                     leadingIcon = {
                         Icon(
                             Icons.Rounded.DeleteOutline,

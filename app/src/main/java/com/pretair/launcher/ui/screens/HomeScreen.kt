@@ -146,6 +146,7 @@ import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.components.AppTile
 import com.pretair.launcher.ui.components.FolderContentDialog
 import com.pretair.launcher.ui.components.FolderTile
+import com.pretair.launcher.ui.components.SeasonalEffectOverlay
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.LocalPretairStrings
 import com.pretair.launcher.ui.theme.PretairColors
@@ -437,6 +438,11 @@ fun HomeScreenContent(
                 }
         )
 
+        SeasonalEffectOverlay(
+            effect = settings.seasonalEffect,
+            modifier = Modifier.fillMaxSize()
+        )
+
         Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = {
@@ -520,9 +526,9 @@ fun HomeScreenContent(
                     ) {
                         Text(
                             text = if (selectedAppForMovePkg != null) {
-                                "Нажмите на нужную папку, чтобы перенести приложение"
+                                strings.selectFolderHint
                             } else {
-                                "Режим редактирования: перетаскивайте иконки (или бросайте на папку)"
+                                strings.editModeHint
                             },
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextPrimary,
@@ -533,7 +539,7 @@ fun HomeScreenContent(
                                 onClick = { selectedAppForMovePkg = null },
                                 modifier = Modifier.height(44.dp)
                             ) {
-                                Text("Отмена", color = PretairColors.TextSecondary)
+                                Text(strings.cancel, color = PretairColors.TextSecondary)
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                         }
@@ -549,7 +555,7 @@ fun HomeScreenContent(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.height(44.dp)
                         ) {
-                            Text("Готово", fontWeight = FontWeight.SemiBold)
+                            Text(strings.done, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -605,7 +611,7 @@ fun HomeScreenContent(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = "По фильтру ничего не найдено",
+                                    text = strings.nothingFound,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = PretairColors.TextSecondary
                                 )
@@ -617,7 +623,7 @@ fun HomeScreenContent(
                                     },
                                     modifier = Modifier.height(48.dp)
                                 ) {
-                                    Text("Сбросить фильтр", color = appearance.accentBright)
+                                    Text(strings.resetFilter, color = appearance.accentBright)
                                 }
                             }
                         }
@@ -1102,6 +1108,7 @@ fun HomeScreenContent(
             onUnpinApp = { onUnpinApp(it.packageName) },
             useBannerCards = settings.useBannerCards,
             onMoveAppToIndex = onMovePinnedAppToIndex,
+            onSaveFolderAppsOrder = onSavePinnedAppsOrder,
             onChangeAppCustomIcon = { pinned ->
                 iconPickerTargetPkg = pinned.packageName
                 customIconLauncher.launch(arrayOf("image/*"))
@@ -1191,10 +1198,10 @@ fun HomeScreenContent(
     // Create folder dialog
     if (showCreateFolderDialog) {
         TextInputDialog(
-            title = "Новая папка",
-            placeholder = "Например: VR Игры",
+            title = strings.newFolderTitle,
+            placeholder = strings.newFolderPlaceholder,
             initialValue = "",
-            confirmLabel = "Создать",
+            confirmLabel = strings.createBtn,
             onDismiss = { showCreateFolderDialog = false },
             onConfirm = { name ->
                 onCreateFolder(name)
@@ -1206,10 +1213,10 @@ fun HomeScreenContent(
     // Rename folder dialog
     folderToRename?.let { folder ->
         TextInputDialog(
-            title = "Переименовать папку",
-            placeholder = "Название папки",
+            title = strings.renameFolderTitle,
+            placeholder = strings.folder,
             initialValue = folder.name,
-            confirmLabel = "Сохранить",
+            confirmLabel = strings.save,
             onDismiss = { folderToRename = null },
             onConfirm = { newName ->
                 onRenameFolder(folder.id, newName)
@@ -1226,9 +1233,9 @@ fun HomeScreenContent(
             titleContentColor = PretairColors.TextPrimary,
             textContentColor = PretairColors.TextSecondary,
             shape = RoundedCornerShape(24.dp),
-            title = { Text("Удалить папку «${folder.name}»?") },
+            title = { Text("${strings.deleteFolderTitlePrefix} «${folder.name}»?") },
             text = {
-                Text("Приложения внутри папки не будут удалены — они вернутся на главный экран.")
+                Text(strings.deleteFolderBody)
             },
             confirmButton = {
                 Button(
@@ -1243,7 +1250,7 @@ fun HomeScreenContent(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Удалить")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
@@ -1251,7 +1258,7 @@ fun HomeScreenContent(
                     onClick = { folderToDelete = null },
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Отмена", color = PretairColors.TextSecondary)
+                    Text(strings.cancel, color = PretairColors.TextSecondary)
                 }
             }
         )
@@ -1261,11 +1268,11 @@ fun HomeScreenContent(
     appToRename?.let { pinned ->
         val defaultLabel = uiState.installedAppsMap[pinned.packageName]?.label ?: pinned.packageName
         TextInputDialog(
-            title = "Переименовать приложение",
+            title = strings.renameAppTitle,
             placeholder = defaultLabel,
             initialValue = pinned.customLabel ?: defaultLabel,
-            confirmLabel = "Сохранить",
-            secondaryActionLabel = if (pinned.customLabel != null) "Сбросить" else null,
+            confirmLabel = strings.save,
+            secondaryActionLabel = if (pinned.customLabel != null) strings.reset else null,
             onSecondaryAction = {
                 onRenamePinnedApp(pinned.packageName, null)
                 appToRename = null
@@ -1305,6 +1312,7 @@ internal fun UpdateNotificationBanner(
     useHazeBackdrop: Boolean = true
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     val visible = state != UpdateBannerState.Hidden && state != UpdateBannerState.Checking
 
     AnimatedVisibility(
@@ -1348,7 +1356,11 @@ internal fun UpdateNotificationBanner(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Доступно обновление Pretair v${state.info.versionName}",
+                            text = if (strings.isEnglish) {
+                                "Pretair v${state.info.versionName} update available"
+                            } else {
+                                "Доступно обновление Pretair v${state.info.versionName}"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextPrimary,
                             maxLines = 1,
@@ -1358,7 +1370,11 @@ internal fun UpdateNotificationBanner(
                             .lineSequence()
                             .firstOrNull { it.isNotBlank() }
                             ?.replace(Regex("^[#*-]+\\s*"), "")
-                            ?: "Нажмите «Обновить» для автоматической загрузки и установки APK"
+                            ?: if (strings.isEnglish) {
+                                "Tap Update to automatically download and install APK"
+                            } else {
+                                "Нажмите «Обновить» для автоматической загрузки и установки APK"
+                            }
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodyMedium,
@@ -1372,7 +1388,7 @@ internal fun UpdateNotificationBanner(
                         onClick = onDismiss,
                         modifier = Modifier.height(48.dp)
                     ) {
-                        Text("Позже", color = PretairColors.TextSecondary)
+                        Text(strings.later, color = PretairColors.TextSecondary)
                     }
 
                     Button(
@@ -1387,7 +1403,7 @@ internal fun UpdateNotificationBanner(
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Обновить", style = MaterialTheme.typography.labelLarge)
+                        Text(strings.update, style = MaterialTheme.typography.labelLarge)
                     }
                 }
 
@@ -1446,7 +1462,7 @@ internal fun UpdateNotificationBanner(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.height(48.dp)
                     ) {
-                        Text("Отмена", color = PretairColors.TextPrimary)
+                        Text(strings.cancel, color = PretairColors.TextPrimary)
                     }
                 }
 
@@ -1468,19 +1484,27 @@ internal fun UpdateNotificationBanner(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Обновление v${state.info.versionName} готово к установке",
+                            text = if (strings.isEnglish) {
+                                "Update v${state.info.versionName} is ready to install"
+                            } else {
+                                "Обновление v${state.info.versionName} готово к установке"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextPrimary
                         )
                         Text(
-                            text = "Подтвердите установку в системном окне Android",
+                            text = if (strings.isEnglish) {
+                                "Confirm installation in the Android system dialog"
+                            } else {
+                                "Подтвердите установку в системном окне Android"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = PretairColors.TextSecondary
                         )
                     }
 
                     TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
-                        Text("Скрыть", color = PretairColors.TextSecondary)
+                        Text(strings.hide, color = PretairColors.TextSecondary)
                     }
 
                     Button(
@@ -1492,7 +1516,7 @@ internal fun UpdateNotificationBanner(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.height(48.dp)
                     ) {
-                        Text("Установить", fontWeight = FontWeight.SemiBold)
+                        Text(if (strings.isEnglish) "Install" else "Установить", fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -1514,12 +1538,16 @@ internal fun UpdateNotificationBanner(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Разрешите установку обновлений",
+                            text = if (strings.isEnglish) "Allow update installation" else "Разрешите установку обновлений",
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextPrimary
                         )
                         Text(
-                            text = "Включите «Разрешить из этого источника» для Pretair, затем установка продолжится сама",
+                            text = if (strings.isEnglish) {
+                                "Enable 'Allow from this source' for Pretair and install will continue automatically"
+                            } else {
+                                "Включите «Разрешить из этого источника» для Pretair, затем установка продолжится сама"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -1534,7 +1562,7 @@ internal fun UpdateNotificationBanner(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.height(48.dp)
                     ) {
-                        Text("Разрешить", fontWeight = FontWeight.SemiBold)
+                        Text(strings.allow, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -1570,7 +1598,7 @@ internal fun UpdateNotificationBanner(
                     }
 
                     TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
-                        Text("Скрыть", color = PretairColors.TextSecondary)
+                        Text(strings.hide, color = PretairColors.TextSecondary)
                     }
 
                     if (state.info != null) {
@@ -1583,7 +1611,7 @@ internal fun UpdateNotificationBanner(
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.height(48.dp)
                         ) {
-                            Text("Повторить")
+                            Text(strings.retry)
                         }
                     }
                 }
@@ -1605,6 +1633,7 @@ private fun SessionReminderBanner(
     onDismiss: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     AnimatedVisibility(
         visible = visible,
         enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(220)),
@@ -1643,18 +1672,18 @@ private fun SessionReminderBanner(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Пора сделать перерыв — вы в VR уже $elapsedMinutes мин",
+                    text = "${strings.restReminderTitle} $elapsedMinutes ${if (strings.isEnglish) "min" else "мин"}",
                     style = MaterialTheme.typography.titleMedium,
                     color = PretairColors.TextPrimary
                 )
                 Text(
-                    text = "Дайте глазам немного отдохнуть или сбросьте таймер сессии",
+                    text = strings.restReminderSub,
                     style = MaterialTheme.typography.bodyMedium,
                     color = PretairColors.TextSecondary
                 )
             }
             TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
-                Text("Скрыть", color = PretairColors.TextSecondary)
+                Text(strings.hide, color = PretairColors.TextSecondary)
             }
             Button(
                 onClick = onResetTimer,
@@ -1665,7 +1694,7 @@ private fun SessionReminderBanner(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.height(48.dp)
             ) {
-                Text("Сбросить", fontWeight = FontWeight.SemiBold)
+                Text(strings.reset, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -2437,6 +2466,7 @@ private fun TopHeaderBar(
     onOpenSettings: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     val headerShape = RoundedCornerShape(24.dp)
 
     Row(
@@ -2490,8 +2520,8 @@ private fun TopHeaderBar(
                 )
                 val subtitle = when {
                     appCount == 0 && folderCount == 0 -> "Meta Quest Launcher"
-                    folderCount == 0 -> "$appCount прил."
-                    else -> "$folderCount пап. · $appCount прил."
+                    folderCount == 0 -> "$appCount ${strings.appsShort}"
+                    else -> "$folderCount ${strings.foldersShort} · $appCount ${strings.appsShort}"
                 }
                 Text(
                     text = subtitle,
@@ -2511,14 +2541,14 @@ private fun TopHeaderBar(
         )
 
         VrActionPillButton(
-            text = "Добавить",
+            text = strings.add,
             icon = Icons.Rounded.Add,
             isPrimary = true,
             onClick = onAddApps
         )
 
         VrActionPillButton(
-            text = "Папка",
+            text = strings.folder,
             icon = Icons.Rounded.CreateNewFolder,
             isPrimary = false,
             onClick = onCreateFolder
@@ -2526,14 +2556,14 @@ private fun TopHeaderBar(
 
         VrIconPillButton(
             icon = Icons.Rounded.Refresh,
-            contentDescription = "Обновить список приложений",
+            contentDescription = strings.refresh,
             showBadgeDot = false,
             onClick = onRefresh
         )
 
         VrIconPillButton(
             icon = Icons.Rounded.Settings,
-            contentDescription = "Настройки",
+            contentDescription = strings.settings,
             showBadgeDot = showPermissionDot,
             onClick = onOpenSettings
         )
@@ -2798,6 +2828,7 @@ private fun EmptyLauncherState(
     onCreateFolder: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     val shape = RoundedCornerShape(28.dp)
 
     Box(
@@ -2838,7 +2869,7 @@ private fun EmptyLauncherState(
             Spacer(modifier = Modifier.height(20.dp))
 
             Text(
-                text = "Добро пожаловать в Pretair",
+                text = strings.welcomeTitle,
                 style = MaterialTheme.typography.titleLarge,
                 color = PretairColors.TextPrimary,
                 textAlign = TextAlign.Center
@@ -2847,7 +2878,7 @@ private fun EmptyLauncherState(
             Spacer(modifier = Modifier.height(10.dp))
 
             Text(
-                text = "Добавьте любимые VR-игры, 2D-приложения и Unknown Sources, а затем сгруппируйте их по папкам для быстрого запуска.",
+                text = strings.welcomeSub,
                 style = MaterialTheme.typography.bodyLarge,
                 color = PretairColors.TextSecondary,
                 textAlign = TextAlign.Center
@@ -2871,7 +2902,7 @@ private fun EmptyLauncherState(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Добавить приложения", style = MaterialTheme.typography.labelLarge)
+                    Text(strings.addAppsFull, style = MaterialTheme.typography.labelLarge)
                 }
 
                 OutlinedButton(
@@ -2887,7 +2918,7 @@ private fun EmptyLauncherState(
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Создать папку", color = PretairColors.TextPrimary)
+                    Text(strings.createFolderFull, color = PretairColors.TextPrimary)
                 }
             }
         }
@@ -2961,7 +2992,7 @@ private fun TextInputDialog(
                     onClick = onDismiss,
                     modifier = Modifier.height(48.dp)
                 ) {
-                    Text("Отмена", color = PretairColors.TextSecondary)
+                    Text(LocalPretairStrings.current.cancel, color = PretairColors.TextSecondary)
                 }
             }
         }
@@ -2977,6 +3008,7 @@ private fun MoveToFolderDialog(
     onDismiss: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2985,7 +3017,7 @@ private fun MoveToFolderDialog(
         shape = RoundedCornerShape(24.dp),
         title = {
             Column {
-                Text("Переместить в папку", style = MaterialTheme.typography.titleLarge)
+                Text(strings.moveToFolder, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = appLabel,
@@ -3003,7 +3035,7 @@ private fun MoveToFolderDialog(
             ) {
                 item(key = "root_home") {
                     FolderPickRow(
-                        label = "Главный экран (без папки)",
+                        label = strings.rootHomeOption,
                         icon = Icons.Rounded.Home,
                         isSelected = currentFolderId == null,
                         onClick = { onSelectFolder(null) }
@@ -3025,7 +3057,7 @@ private fun MoveToFolderDialog(
                 onClick = onDismiss,
                 modifier = Modifier.height(48.dp)
             ) {
-                Text("Закрыть", color = PretairColors.TextSecondary)
+                Text(strings.close, color = PretairColors.TextSecondary)
             }
         }
     )

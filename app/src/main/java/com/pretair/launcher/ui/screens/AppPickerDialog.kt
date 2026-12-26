@@ -61,13 +61,14 @@ import androidx.compose.ui.window.DialogProperties
 import com.pretair.launcher.data.InstalledApp
 import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
+import com.pretair.launcher.ui.theme.LocalPretairStrings
 import com.pretair.launcher.ui.theme.PretairColors
 
-private enum class AppFilterTab(val label: String) {
-    ALL("Все"),
-    USER_UNKNOWN("Пользовательские / Unknown Sources"),
-    VR("VR"),
-    SYSTEM_PROCESSES("Системные процессы")
+private enum class AppFilterTab {
+    ALL,
+    USER_UNKNOWN,
+    VR,
+    SYSTEM_PROCESSES
 }
 
 @Composable
@@ -82,6 +83,7 @@ fun AppPickerDialog(
     onConfirm: (Set<String>) -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(AppFilterTab.ALL) }
     var selectedPackages by remember(currentlyPinnedPackages) {
@@ -149,16 +151,12 @@ fun AppPickerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (targetFolderName != null) "Приложения для папки «$targetFolderName»" else "Добавить приложения",
+                            text = if (targetFolderName != null) "${strings.pickerTitleForFolder} «$targetFolderName»" else strings.pickerTitle,
                             style = MaterialTheme.typography.titleLarge,
                             color = PretairColors.TextPrimary
                         )
                         Text(
-                            text = if (targetFolderName != null) {
-                                "Можно выбрать любые игры — даже те, что уже на главном экране"
-                            } else {
-                                "Отметьте игры и приложения для главного экрана"
-                            },
+                            text = if (targetFolderName != null) strings.pickerSubForFolder else strings.pickerSub,
                             style = MaterialTheme.typography.bodyMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -193,7 +191,7 @@ fun AppPickerDialog(
                         singleLine = true,
                         placeholder = {
                             Text(
-                                "Поиск по названию или package name...",
+                                strings.pickerSearch,
                                 color = PretairColors.TextMuted
                             )
                         },
@@ -236,8 +234,14 @@ fun AppPickerDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         visibleTabs.forEach { tab ->
+                            val tabLabel = when (tab) {
+                                AppFilterTab.ALL -> strings.all
+                                AppFilterTab.USER_UNKNOWN -> strings.tabUserUnknown
+                                AppFilterTab.VR -> "VR"
+                                AppFilterTab.SYSTEM_PROCESSES -> strings.tabSysProcs
+                            }
                             FilterPillChip(
-                                label = tab.label,
+                                label = tabLabel,
                                 count = counts[tab] ?: 0,
                                 selected = selectedFilter == tab,
                                 onClick = { selectedFilter = tab }
@@ -257,7 +261,7 @@ fun AppPickerDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Ничего не найдено",
+                            text = strings.nothingFound,
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -302,7 +306,7 @@ fun AppPickerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Выбрано: ${selectedPackages.size}",
+                        text = "${strings.selectedCount}: ${selectedPackages.size}",
                         style = MaterialTheme.typography.titleMedium,
                         color = PretairColors.TextPrimary,
                         modifier = Modifier.weight(1f)
@@ -322,7 +326,7 @@ fun AppPickerDialog(
                             modifier = Modifier.height(48.dp)
                         ) {
                             Text(
-                                text = "Добавить все (${nonSystemPackages.size})",
+                                text = "${strings.addAll} (${nonSystemPackages.size})",
                                 color = appearance.accentBright,
                                 style = MaterialTheme.typography.labelLarge
                             )
@@ -334,7 +338,7 @@ fun AppPickerDialog(
                         onClick = onDismiss,
                         modifier = Modifier.height(48.dp)
                     ) {
-                        Text("Отмена", color = PretairColors.TextSecondary)
+                        Text(strings.cancel, color = PretairColors.TextSecondary)
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))
@@ -351,7 +355,7 @@ fun AppPickerDialog(
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Готово", style = MaterialTheme.typography.labelLarge)
+                        Text(strings.done, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

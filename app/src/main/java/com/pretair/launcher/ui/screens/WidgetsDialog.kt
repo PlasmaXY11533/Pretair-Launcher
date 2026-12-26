@@ -73,6 +73,7 @@ import com.pretair.launcher.system.SystemMonitor
 import com.pretair.launcher.system.SystemSnapshot
 import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
+import com.pretair.launcher.ui.theme.LocalPretairStrings
 import com.pretair.launcher.ui.theme.PretairColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -93,6 +94,7 @@ fun WidgetsDialog(
     onDismiss: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     var snapshot by remember { mutableStateOf(readSystemSnapshot()) }
 
     LaunchedEffect(Unit) {
@@ -129,7 +131,7 @@ fun WidgetsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Виджеты и Монитор Quest",
+                            text = strings.widgetsTitle,
                             style = MaterialTheme.typography.titleLarge,
                             color = PretairColors.TextPrimary
                         )
@@ -173,15 +175,15 @@ fun WidgetsDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         val cpuPct = snapshot.cpuUsagePercent
-                        val cpuTitleValue = if (cpuPct != null) "$cpuPct%" else "${snapshot.cpuCores} ядер"
+                        val cpuTitleValue = if (cpuPct != null) "$cpuPct%" else "${snapshot.cpuCores} ${strings.coresWord}"
                         val cpuSubtitle = when {
                             snapshot.cpuAvgFreqMhz != null && snapshot.cpuMaxFreqMhz != null ->
-                                "${snapshot.cpuCores} ядер · ${snapshot.cpuAvgFreqMhz} / ${snapshot.cpuMaxFreqMhz} МГц"
+                                "${snapshot.cpuCores} ${strings.coresWord} · ${snapshot.cpuAvgFreqMhz} / ${snapshot.cpuMaxFreqMhz} MHz"
                             else ->
-                                "${snapshot.cpuCores} вычислительных ядер (частота скрыта ОС)"
+                                "${snapshot.cpuCores} ${strings.coresHidden}"
                         }
                         TelemetryMeterCard(
-                            title = "Процессор (CPU)",
+                            title = strings.cpuLabel,
                             valueText = cpuTitleValue,
                             subtitle = cpuSubtitle,
                             progress = (cpuPct ?: 0) / 100f,
@@ -199,11 +201,11 @@ fun WidgetsDialog(
                         val ramTotalGb = snapshot.ramTotalMb / 1024f
                         val ramFreeGb = (ramTotalGb - ramUsedGb).coerceAtLeast(0f)
                         TelemetryMeterCard(
-                            title = "Оперативная память (RAM)",
+                            title = strings.ramLabel,
                             valueText = "${(snapshot.ramProgress * 100).toInt()}%",
                             subtitle = String.format(
                                 Locale.US,
-                                "Занято %.1f / %.1f ГБ · Свободно %.1f ГБ",
+                                "${strings.usedLabel} %.1f / %.1f GB · ${strings.freeLabel} %.1f GB",
                                 ramUsedGb,
                                 ramTotalGb,
                                 ramFreeGb
@@ -226,11 +228,11 @@ fun WidgetsDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         TelemetryMeterCard(
-                            title = "Хранилище шлема",
-                            valueText = String.format(Locale.US, "%.1f ГБ", snapshot.storageFreeGb),
+                            title = strings.storageLabel,
+                            valueText = String.format(Locale.US, "%.1f GB", snapshot.storageFreeGb),
                             subtitle = String.format(
                                 Locale.US,
-                                "Свободно · Занято %.1f из %.1f ГБ (%d%%)",
+                                "${strings.freeLabel} · ${strings.usedLabel} %.1f / %.1f GB (%d%%)",
                                 snapshot.storageUsedGb,
                                 snapshot.storageTotalGb,
                                 (snapshot.storageProgress * 100).toInt()
@@ -271,7 +273,7 @@ fun WidgetsDialog(
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(
-                                    text = "Недавно запущенные",
+                                    text = strings.recentLabel,
                                     style = MaterialTheme.typography.titleMedium,
                                     color = PretairColors.TextPrimary
                                 )
@@ -307,7 +309,7 @@ fun WidgetsDialog(
                             .padding(18.dp)
                     ) {
                         Text(
-                            text = "Быстрые действия Quest / Android",
+                            text = strings.quickActionsLabel,
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextPrimary
                         )
@@ -329,13 +331,13 @@ fun WidgetsDialog(
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionTile(
-                                title = "Приложения",
+                                title = strings.quickApps,
                                 icon = Icons.Rounded.Apps,
                                 onClick = { onOpenSystemAction(SystemMonitor.ACTION_APPS) },
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionTile(
-                                title = "Память",
+                                title = strings.storage,
                                 icon = Icons.Rounded.Storage,
                                 onClick = { onOpenSystemAction(SystemMonitor.ACTION_STORAGE) },
                                 modifier = Modifier.weight(1f)
@@ -359,9 +361,9 @@ fun WidgetsDialog(
                             }
                             QuickActionTile(
                                 title = if (snapshot.updateCacheSizeMb >= 0.1f) {
-                                    String.format(Locale.US, "Кэш (%.0f МБ)", snapshot.updateCacheSizeMb)
+                                    String.format(Locale.US, "${strings.quickCacheMb} (%.0f MB)", snapshot.updateCacheSizeMb)
                                 } else {
-                                    "Кэш чист"
+                                    strings.quickCacheClean
                                 },
                                 icon = Icons.Rounded.CleaningServices,
                                 onClick = {
@@ -468,6 +470,7 @@ private fun BatteryAndNetworkCard(
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     val batteryColor = when {
         snapshot.isCharging -> PretairColors.Success
         snapshot.batteryPercent in 0..20 -> PretairColors.Danger
@@ -502,7 +505,7 @@ private fun BatteryAndNetworkCard(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "Питание и Сеть",
+                text = strings.powerNetLabel,
                 style = MaterialTheme.typography.titleMedium,
                 color = PretairColors.TextPrimary,
                 modifier = Modifier.weight(1f)
@@ -530,7 +533,7 @@ private fun BatteryAndNetworkCard(
             }
             InfoMiniPill(
                 icon = Icons.Rounded.Wifi,
-                text = if (snapshot.isWifiConnected) (snapshot.localIpAddress ?: "Wi-Fi") else "Нет Wi-Fi",
+                text = if (snapshot.isWifiConnected) (snapshot.localIpAddress ?: "Wi-Fi") else strings.noWifi,
                 tint = if (snapshot.isWifiConnected) PretairColors.Success else PretairColors.TextMuted,
                 monospace = snapshot.localIpAddress != null
             )

@@ -221,6 +221,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     glassBlurDp = defaults.glassBlurDp,
                     wallpaperPath = null,
                     wallpaperDim = defaults.wallpaperDim,
+                    seasonalEffect = defaults.seasonalEffect,
                     iconScale = defaults.iconScale,
                     fontScale = defaults.fontScale,
                     fontId = defaults.fontId,
