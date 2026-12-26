@@ -65,6 +65,7 @@ data class LauncherUiState(
     val hasWriteSecureSettings: Boolean = false,
     val updateState: UpdateBannerState = UpdateBannerState.Hidden,
     val metaStoreUpdates: Map<String, MetaStoreAppUpdate> = emptyMap(),
+    val storeIconVersions: Map<String, Int> = emptyMap(),
     val sessionStartMillis: Long = System.currentTimeMillis(),
     val sessionReminderDismissed: Boolean = false,
     val snackbarMessage: String? = null
@@ -149,7 +150,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
         viewModelScope.launch {
             val updates = runCatching {
-                metaStoreUpdateChecker.checkUpdatesForApps(pinnedInstalled)
+                metaStoreUpdateChecker.checkUpdatesForApps(pinnedInstalled) { updatedPkg ->
+                    scanner.invalidateIcon(updatedPkg)
+                    _uiState.update { state ->
+                        val nextVer = (state.storeIconVersions[updatedPkg] ?: 0) + 1
+                        state.copy(
+                            storeIconVersions = state.storeIconVersions + (updatedPkg to nextVer)
+                        )
+                    }
+                }
             }.getOrDefault(emptyMap())
             _uiState.update { it.copy(metaStoreUpdates = updates) }
         }

@@ -101,6 +101,7 @@ fun FolderTile(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    storeIconVersions: Map<String, Int> = emptyMap(),
     onChangePreviewSize: (Int) -> Unit = {},
     useBannerHeight: Boolean = false,
     isEditMode: Boolean = false,
@@ -402,7 +403,8 @@ fun FolderTile(
                                         cornerRadius = slotCorner,
                                         resolveLabel = resolveLabel,
                                         getCachedIcon = getCachedIcon,
-                                        loadIcon = loadIcon
+                                        loadIcon = loadIcon,
+                                        iconVersion = storeIconVersions[previewApps.getOrNull(idx)?.packageName] ?: 0
                                     )
                                 }
                             }
@@ -483,7 +485,8 @@ private fun MiniPreviewSlot(
     cornerRadius: Dp,
     resolveLabel: (PinnedApp) -> String,
     getCachedIcon: (String) -> ImageBitmap?,
-    loadIcon: suspend (String) -> ImageBitmap?
+    loadIcon: suspend (String) -> ImageBitmap?,
+    iconVersion: Int = 0
 ) {
     if (app == null) {
         Box(
@@ -499,7 +502,8 @@ private fun MiniPreviewSlot(
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             size = slotSize,
-            cornerRadius = cornerRadius
+            cornerRadius = cornerRadius,
+            iconVersion = iconVersion
         )
     }
 }
@@ -510,6 +514,7 @@ fun FolderContentDialog(
     appsInFolder: List<PinnedApp>,
     installedAppsMap: Map<String, InstalledApp>,
     metaStoreUpdates: Map<String, MetaStoreAppUpdate>,
+    storeIconVersions: Map<String, Int> = emptyMap(),
     resolveLabel: (PinnedApp) -> String,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
@@ -832,6 +837,7 @@ fun FolderContentDialog(
                                 onResetCustomIcon = { onResetAppCustomIcon(pinned) },
                                 metaStoreUpdate = metaStoreUpdates[pinned.packageName],
                                 onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
+                                iconVersion = storeIconVersions[pinned.packageName] ?: 0,
                                 useHazeBackdrop = false,
                                 modifier = dragModifier
                             )

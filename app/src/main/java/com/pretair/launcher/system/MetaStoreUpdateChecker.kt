@@ -65,7 +65,8 @@ class MetaStoreUpdateChecker(context: Context) {
     private val semaphore = Semaphore(4)
 
     suspend fun checkUpdatesForApps(
-        apps: List<InstalledApp>
+        apps: List<InstalledApp>,
+        onStoreIconDownloaded: ((String) -> Unit)? = null
     ): Map<String, MetaStoreAppUpdate> = withContext(Dispatchers.IO) {
         val metaApps = apps.filter { it.isMetaStoreApp && !it.isSystemProcess && it.versionCode > 0L }
         if (metaApps.isEmpty()) return@withContext emptyMap()
@@ -74,7 +75,7 @@ class MetaStoreUpdateChecker(context: Context) {
             metaApps.map { app ->
                 async {
                     semaphore.withPermit {
-                        val update = checkSingleApp(app)
+                        val update = checkSingleApp(app, onStoreIconDownloaded)
                         if (update != null) app.packageName to update else null
                     }
                 }
@@ -101,7 +102,10 @@ class MetaStoreUpdateChecker(context: Context) {
         return runCatching { appContext.startActivity(webIntent); true }.getOrDefault(false)
     }
 
-    private fun checkSingleApp(app: InstalledApp): MetaStoreAppUpdate? {
+    private fun checkSingleApp(
+        app: InstalledApp,
+        onStoreIconDownloaded: ((String) -> Unit)?
+    ): MetaStoreAppUpdate? {
         if (checkedPackages.contains(app.packageName)) {
             return cache[app.packageName]
         }
@@ -114,6 +118,11 @@ class MetaStoreUpdateChecker(context: Context) {
             val matched = items.firstOrNull {
                 it.packageName.equals(app.packageName, ignoreCase = true) && it.id.isNotBlank()
             } ?: return@runCatching null
+
+            // Download & cache official Meta Store icon if not already saved locally
+            if (downloadStoreIconIfMissing(app.packageName, matched.id)) {
+                onStoreIconDownloaded?.invoke(app.packageName)
+            }
 
             val connectedUrl = "https://oculusdb.rui2015.me/api/v1/connected/${matched.id}"
             val connectedBody = httpGet(connectedUrl) ?: return@runCatching null
@@ -145,6 +154,43 @@ class MetaStoreUpdateChecker(context: Context) {
         }
         checkedPackages.add(app.packageName)
         return found
+    }
+
+    private fun downloadStoreIconIfMissing(packageName: String, storeAppId: String): Boolean {
+        val dir = java.io.File(appContext.filesDir, "store_icons").apply { mkdirs() }
+        val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val targetFile = java.io.File(dir, "$safePkg.jpg")
+        if (targetFile.exists() && targetFile.length() > 512L) return false
+
+        val tempFile = java.io.File(dir, "$safePkg.part")
+        return runCatching {
+            val url = "https://oculusdb.rui2015.me/cdn/images/$storeAppId"
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 7_000
+                readTimeout = 10_000
+                setRequestProperty("User-Agent", "PretairLauncher")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching false
+                conn.inputStream.use { input ->
+                    tempFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (tempFile.length() > 512L && (tempFile.renameTo(targetFile) || run {
+                        tempFile.copyTo(targetFile, overwrite = true)
+                        tempFile.delete()
+                        true
+                    })
+                ) {
+                    true
+                } else {
+                    tempFile.delete()
+                    false
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(false)
     }
 
     private fun httpGet(url: String): String? {

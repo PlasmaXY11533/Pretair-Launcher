@@ -649,6 +649,7 @@ fun HomeScreenContent(
                                     loadIcon = loadIcon,
                                     onOpen = { onOpenFolder(folder.id) },
                                     onRename = { folderToRename = folder },
+                                    storeIconVersions = uiState.storeIconVersions,
                                     onChangePreviewSize = { newSize -> onChangeFolderPreviewSize(folder.id, newSize) },
                                     onDelete = { folderToDelete = folder },
                                     useBannerHeight = settings.useBannerCards,
@@ -792,6 +793,7 @@ fun HomeScreenContent(
                                     onResetCustomIcon = { onClearCustomAppIcon(pinned.packageName) },
                                     metaStoreUpdate = uiState.metaStoreUpdates[pinned.packageName],
                                     onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
+                                    iconVersion = uiState.storeIconVersions[pinned.packageName] ?: 0,
                                     modifier = appDragMod
                                 )
                             }
@@ -812,6 +814,7 @@ fun HomeScreenContent(
             appsInFolder = uiState.appsInFolder(activeFolder.id),
             installedAppsMap = uiState.installedAppsMap,
             metaStoreUpdates = uiState.metaStoreUpdates,
+            storeIconVersions = uiState.storeIconVersions,
             resolveLabel = uiState::resolveLabel,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
@@ -1622,7 +1625,18 @@ private fun MutedVideoWallpaper(
     modifier: Modifier = Modifier
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var mediaPlayer by remember(videoFile.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
+    var playerA by remember(videoFile.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
+    var playerB by remember(videoFile.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
+    var preparedA by remember(videoFile.absolutePath) { mutableStateOf(false) }
+    var preparedB by remember(videoFile.absolutePath) { mutableStateOf(false) }
+    var activeSlot by remember(videoFile.absolutePath) { mutableIntStateOf(0) }
+    var isHandingOff by remember(videoFile.absolutePath) { mutableStateOf(false) }
+
+    val alphaB by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (activeSlot == 1) 1f else 0f,
+        animationSpec = tween(durationMillis = 120),
+        label = "videoCrossfade"
+    )
 
     fun applyCenterCrop(textureView: TextureView, videoWidth: Int, videoHeight: Int) {
         val viewWidth = textureView.width.toFloat()
@@ -1645,13 +1659,49 @@ private fun MutedVideoWallpaper(
         textureView.setTransform(matrix)
     }
 
-    DisposableEffect(lifecycleOwner, mediaPlayer) {
+    // Seamless double-buffered handoff: start standby player 180ms before end so there is ZERO loop hitch!
+    LaunchedEffect(videoFile.absolutePath, preparedA, preparedB) {
+        if (!preparedA) return@LaunchedEffect
+        while (true) {
+            val active = if (activeSlot == 0) playerA else playerB
+            val standby = if (activeSlot == 0) playerB else playerA
+            val standbyReady = if (activeSlot == 0) preparedB else preparedA
+
+            if (active != null && standby != null && standbyReady && !isHandingOff) {
+                runCatching {
+                    val dur = active.duration
+                    val pos = active.currentPosition
+                    if (dur > 600 && active.isPlaying && (dur - pos) <= 180) {
+                        isHandingOff = true
+                        standby.seekTo(0)
+                        standby.start()
+                        val oldPlayer = active
+                        activeSlot = if (activeSlot == 0) 1 else 0
+                        delay(150L)
+                        runCatching {
+                            oldPlayer.pause()
+                            oldPlayer.seekTo(0)
+                        }
+                        isHandingOff = false
+                    }
+                }
+            }
+            delay(35L)
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, playerA, playerB) {
         val observer = LifecycleEventObserver { _, event ->
-            val mp = mediaPlayer ?: return@LifecycleEventObserver
+            val active = if (activeSlot == 0) playerA else playerB
             runCatching {
                 when (event) {
-                    Lifecycle.Event.ON_PAUSE -> if (mp.isPlaying) mp.pause()
-                    Lifecycle.Event.ON_RESUME -> if (!mp.isPlaying) mp.start()
+                    Lifecycle.Event.ON_PAUSE -> {
+                        if (playerA?.isPlaying == true) playerA?.pause()
+                        if (playerB?.isPlaying == true) playerB?.pause()
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (active != null && !active.isPlaying) active.start()
+                    }
                     else -> Unit
                 }
             }
@@ -1660,59 +1710,107 @@ private fun MutedVideoWallpaper(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            val textureView = TextureView(ctx)
-            textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    private var localPlayer: MediaPlayer? = null
+    Box(modifier = modifier) {
+        // Slot A (base)
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                val tv = TextureView(ctx)
+                tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    private var localMp: MediaPlayer? = null
                     private var localSurface: Surface? = null
-
-                    override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                         runCatching {
-                            val surface = Surface(surfaceTexture)
+                            val surface = Surface(st)
                             localSurface = surface
                             val mp = MediaPlayer().apply {
                                 setSurface(surface)
                                 setDataSource(videoFile.absolutePath)
-                                isLooping = true
+                                isLooping = false
                                 setVolume(0f, 0f)
-                                setOnPreparedListener { prepared ->
-                                    prepared.setVolume(0f, 0f)
-                                    applyCenterCrop(textureView, prepared.videoWidth, prepared.videoHeight)
-                                    prepared.start()
+                                setOnPreparedListener { p ->
+                                    p.setVolume(0f, 0f)
+                                    applyCenterCrop(tv, p.videoWidth, p.videoHeight)
+                                    preparedA = true
+                                    if (activeSlot == 0) p.start()
                                 }
-                                setOnVideoSizeChangedListener { _, vw, vh ->
-                                    applyCenterCrop(textureView, vw, vh)
-                                }
+                                setOnVideoSizeChangedListener { _, vw, vh -> applyCenterCrop(tv, vw, vh) }
                                 prepareAsync()
                             }
-                            localPlayer = mp
-                            mediaPlayer = mp
+                            localMp = mp
+                            playerA = mp
                         }
                     }
-
-                    override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
-                        localPlayer?.let { mp ->
-                            runCatching { applyCenterCrop(textureView, mp.videoWidth, mp.videoHeight) }
-                        }
+                    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                        localMp?.let { mp -> runCatching { applyCenterCrop(tv, mp.videoWidth, mp.videoHeight) } }
                     }
-
-                    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
-                        runCatching { localPlayer?.stop() }
-                        runCatching { localPlayer?.release() }
-                        localPlayer = null
-                        mediaPlayer = null
+                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                        preparedA = false
+                        runCatching { localMp?.stop() }
+                        runCatching { localMp?.release() }
+                        localMp = null
+                        playerA = null
                         runCatching { localSurface?.release() }
                         localSurface = null
                         return true
                     }
-
-                    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
+                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
                 }
-            textureView
-        }
-    )
+                tv
+            }
+        )
+
+        // Slot B (standby crossfade overlay)
+        AndroidView(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = alphaB },
+            factory = { ctx ->
+                val tv = TextureView(ctx)
+                tv.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    private var localMp: MediaPlayer? = null
+                    private var localSurface: Surface? = null
+                    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                        runCatching {
+                            val surface = Surface(st)
+                            localSurface = surface
+                            val mp = MediaPlayer().apply {
+                                setSurface(surface)
+                                setDataSource(videoFile.absolutePath)
+                                isLooping = false
+                                setVolume(0f, 0f)
+                                setOnPreparedListener { p ->
+                                    p.setVolume(0f, 0f)
+                                    applyCenterCrop(tv, p.videoWidth, p.videoHeight)
+                                    p.seekTo(0)
+                                    preparedB = true
+                                }
+                                setOnVideoSizeChangedListener { _, vw, vh -> applyCenterCrop(tv, vw, vh) }
+                                prepareAsync()
+                            }
+                            localMp = mp
+                            playerB = mp
+                        }
+                    }
+                    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {
+                        localMp?.let { mp -> runCatching { applyCenterCrop(tv, mp.videoWidth, mp.videoHeight) } }
+                    }
+                    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                        preparedB = false
+                        runCatching { localMp?.stop() }
+                        runCatching { localMp?.release() }
+                        localMp = null
+                        playerB = null
+                        runCatching { localSurface?.release() }
+                        localSurface = null
+                        return true
+                    }
+                    override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                }
+                tv
+            }
+        )
+    }
 }
 
 @Composable

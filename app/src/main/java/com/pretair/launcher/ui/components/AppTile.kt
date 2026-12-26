@@ -107,7 +107,8 @@ fun AppIconImage(
     loadIcon: suspend (String) -> ImageBitmap?,
     modifier: Modifier = Modifier,
     size: Dp = 64.dp,
-    cornerRadius: Dp = 16.dp
+    cornerRadius: Dp = 16.dp,
+    iconVersion: Int = 0
 ) {
     val appearance = LocalPretairAppearance.current
     val tintFilter = rememberAccentTintColorFilter(
@@ -115,9 +116,9 @@ fun AppIconImage(
         accent = appearance.accent,
         accentBright = appearance.accentBright
     )
-    var bitmap by remember(packageName) { mutableStateOf(getCachedIcon(packageName)) }
+    var bitmap by remember(packageName, iconVersion) { mutableStateOf(getCachedIcon(packageName)) }
 
-    LaunchedEffect(packageName) {
+    LaunchedEffect(packageName, iconVersion) {
         if (bitmap == null) {
             bitmap = loadIcon(packageName)
         }
@@ -185,6 +186,7 @@ fun AppTile(
     onResetCustomIcon: (() -> Unit)? = null,
     metaStoreUpdate: MetaStoreAppUpdate? = null,
     onOpenMetaStoreUpdate: ((String) -> Unit)? = null,
+    iconVersion: Int = 0,
     useHazeBackdrop: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -288,7 +290,8 @@ fun AppTile(
                         getCachedIcon = getCachedIcon,
                         loadIcon = loadIcon,
                         size = (64f * uiScale).dp,
-                        cornerRadius = (16f * uiScale).dp
+                        cornerRadius = (16f * uiScale).dp,
+                        iconVersion = iconVersion
                     )
                 }
             }
@@ -366,6 +369,7 @@ fun AppTile(
                             loadIcon = loadIcon,
                             size = iconSize,
                             cornerRadius = iconCorner,
+                            iconVersion = iconVersion,
                             modifier = Modifier.border(
                                 width = 1.dp,
                                 color = Color.White.copy(alpha = if (appearance.isLiquidGlass) 0.24f else 0.10f),

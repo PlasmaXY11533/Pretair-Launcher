@@ -308,6 +308,28 @@ fun AppPickerDialog(
                         modifier = Modifier.weight(1f)
                     )
 
+                    val nonSystemPackages = remember(installedApps) {
+                        installedApps
+                            .filter { !it.isSystemApp && !it.isSystemProcess }
+                            .map { it.packageName }
+                            .toSet()
+                    }
+                    if (nonSystemPackages.isNotEmpty()) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { selectedPackages = selectedPackages + nonSystemPackages },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(
+                                text = "Добавить все (${nonSystemPackages.size})",
+                                color = appearance.accentBright,
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(10.dp))
+                    }
+
                     TextButton(
                         onClick = onDismiss,
                         modifier = Modifier.height(48.dp)

@@ -24,6 +24,16 @@ class AppScanner(context: Context) {
     private val ownPackageName: String = appContext.packageName
 
     private val iconCache = LruCache<String, ImageBitmap>(180)
+    private val storeIconsDir = java.io.File(appContext.filesDir, "store_icons").apply { mkdirs() }
+
+    fun getStoreIconFile(packageName: String): java.io.File {
+        val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return java.io.File(storeIconsDir, "$safePkg.jpg")
+    }
+
+    fun invalidateIcon(packageName: String) {
+        iconCache.remove(packageName)
+    }
 
     suspend fun scanInstalledApps(): List<InstalledApp> = withContext(Dispatchers.IO) {
         val launcherMatches = queryActivitiesForCategory(Intent.CATEGORY_LAUNCHER)
@@ -92,6 +102,20 @@ class AppScanner(context: Context) {
         iconCache.get(packageName)?.let { return it }
         return withContext(Dispatchers.IO) {
             iconCache.get(packageName)?.let { return@withContext it }
+
+            // Prefer cached Meta Store image if available; fallback to APK icon for Unknown Sources
+            val storeFile = getStoreIconFile(packageName)
+            if (storeFile.exists() && storeFile.length() > 512L) {
+                val decoded = runCatching {
+                    android.graphics.BitmapFactory.decodeFile(storeFile.absolutePath)
+                }.getOrNull()
+                if (decoded != null) {
+                    val imageBitmap = decoded.asImageBitmap()
+                    iconCache.put(packageName, imageBitmap)
+                    return@withContext imageBitmap
+                }
+            }
+
             val drawable = runCatching {
                 packageManager.getApplicationIcon(packageName)
             }.getOrNull() ?: return@withContext null
