@@ -187,6 +187,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun saveDockOrder(orderedPackages: List<String>) {
+        viewModelScope.launch {
+            val updated = repository.saveDockOrder(orderedPackages)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
     fun setFolderLocked(folderId: String, locked: Boolean, newPinCode: String? = null) {
         viewModelScope.launch {
             val updated = repository.setFolderLocked(folderId, locked, newPinCode)

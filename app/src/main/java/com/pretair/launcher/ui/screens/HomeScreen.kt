@@ -213,6 +213,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onResetAppearance = viewModel::resetAppearanceSettings,
         onClearAllHomeItems = viewModel::clearAllHomeItems,
         onToggleDockPackage = viewModel::toggleDockPackage,
+        onSaveDockOrder = viewModel::saveDockOrder,
         onSetFolderLocked = viewModel::setFolderLocked,
         onResetSessionTimer = viewModel::resetSessionTimer,
         onDismissSessionReminder = viewModel::dismissSessionReminder,
@@ -263,6 +264,7 @@ fun HomeScreenContent(
     onResetAppearance: () -> Unit,
     onClearAllHomeItems: () -> Unit,
     onToggleDockPackage: (String) -> Unit,
+    onSaveDockOrder: (List<String>) -> Unit,
     onSetFolderLocked: (String, Boolean, String?) -> Unit,
     onResetSessionTimer: () -> Unit,
     onDismissSessionReminder: () -> Unit,
@@ -1026,10 +1028,13 @@ fun HomeScreenContent(
             if (dockApps.isNotEmpty()) {
                 FloatingDockBar(
                     dockApps = dockApps,
+                    isEditMode = isEditMode,
+                    jiggleBase = jiggleBase,
                     storeIconVersions = uiState.storeIconVersions,
                     getCachedIcon = getCachedIcon,
                     loadIcon = loadIcon,
                     onLaunchApp = onLaunchApp,
+                    onSaveDockOrder = onSaveDockOrder,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 14.dp)
@@ -1883,43 +1888,128 @@ private fun HomeMiniMonitorStrip(
 @Composable
 private fun FloatingDockBar(
     dockApps: List<InstalledApp>,
+    isEditMode: Boolean = false,
+    jiggleBase: Float = 0f,
     storeIconVersions: Map<String, Int>,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: (String) -> Unit,
+    onSaveDockOrder: (List<String>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalPretairAppearance.current
     val shape = RoundedCornerShape((24f * appearance.cornerRadiusScale).dp)
+
+    var workingDock by remember { mutableStateOf(dockApps) }
+    var draggingPkg by remember { mutableStateOf<String?>(null) }
+    var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
+    var lastSwapMs by remember { mutableStateOf(0L) }
+    val itemBounds = remember { mutableStateMapOf<String, Rect>() }
+
+    LaunchedEffect(dockApps, draggingPkg) {
+        if (draggingPkg == null) workingDock = dockApps
+    }
 
     Row(
         modifier = modifier
             .pretairSurface(
                 appearance = appearance,
                 shape = shape,
-                isHovered = false,
+                isHovered = isEditMode,
                 isAccentTinted = true,
                 useHazeBackdrop = true,
-                borderWidth = 1.2.dp
+                borderWidth = if (isEditMode) 1.5.dp else 1.2.dp
             )
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        dockApps.forEach { app ->
+        workingDock.forEachIndexed { index, app ->
             val interactionSource = remember { MutableInteractionSource() }
             val isHovered by interactionSource.collectIsHoveredAsState()
+            val isDragging = draggingPkg == app.packageName
+            val currentBounds = itemBounds[app.packageName]
+            val phaseSign = if (index % 2 == 0) 1f else -1f
+            val jiggleDeg = if (isEditMode && !isDragging) jiggleBase * 2.1f * phaseSign else 0f
+
             Box(
                 modifier = Modifier
+                    .zIndex(if (isDragging) 15f else 0f)
+                    .onGloballyPositioned { coords ->
+                        itemBounds[app.packageName] = coords.boundsInRoot()
+                    }
                     .graphicsLayer {
-                        val s = if (isHovered) 1.15f else 1f
-                        scaleX = s
-                        scaleY = s
+                        rotationZ = jiggleDeg
+                        if (isDragging && currentBounds != null) {
+                            val targetTopLeft = dragPointerInRoot - dragGrabOffset
+                            translationX = targetTopLeft.x - currentBounds.left
+                            translationY = targetTopLeft.y - currentBounds.top
+                            scaleX = 1.18f
+                            scaleY = 1.18f
+                            shadowElevation = 20f
+                        } else {
+                            val s = if (isHovered && !isEditMode) 1.15f else 1f
+                            scaleX = s
+                            scaleY = s
+                        }
+                    }
+                    .pointerInput(isEditMode, app.packageName) {
+                        if (!isEditMode) return@pointerInput
+                        detectDragGestures(
+                            onDragStart = { localOffset ->
+                                val startRect = itemBounds[app.packageName] ?: return@detectDragGestures
+                                draggingPkg = app.packageName
+                                dragGrabOffset = localOffset
+                                dragPointerInRoot = startRect.topLeft + localOffset
+                                lastSwapMs = 0L
+                            },
+                            onDragEnd = {
+                                onSaveDockOrder(workingDock.map { it.packageName })
+                                draggingPkg = null
+                            },
+                            onDragCancel = {
+                                onSaveDockOrder(workingDock.map { it.packageName })
+                                draggingPkg = null
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                if (draggingPkg != app.packageName) return@detectDragGestures
+                                dragPointerInRoot += amount
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastSwapMs < 110L) return@detectDragGestures
+
+                                val list = workingDock
+                                val fromIdx = list.indexOfFirst { it.packageName == app.packageName }
+                                if (fromIdx < 0) return@detectDragGestures
+
+                                val bestIdx = list.indices.minByOrNull { idx ->
+                                    val r = itemBounds[list[idx].packageName]
+                                    if (r == null) Float.MAX_VALUE
+                                    else kotlin.math.abs(dragPointerInRoot.x - r.center.x)
+                                } ?: fromIdx
+
+                                if (bestIdx != fromIdx) {
+                                    lastSwapMs = now
+                                    val mutable = list.toMutableList()
+                                    val moved = mutable.removeAt(fromIdx)
+                                    mutable.add(bestIdx, moved)
+                                    workingDock = mutable
+                                }
+                            }
+                        )
                     }
                     .hoverable(interactionSource)
-                    .clickable(interactionSource = interactionSource, indication = null) {
-                        onLaunchApp(app.packageName)
-                    }
+                    .then(
+                        if (!isEditMode) {
+                            Modifier.clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) { onLaunchApp(app.packageName) }
+                        } else {
+                            Modifier
+                        }
+                    )
             ) {
                 AppIconImage(
                     packageName = app.packageName,
@@ -2432,13 +2522,6 @@ private fun TopHeaderBar(
             icon = Icons.Rounded.CreateNewFolder,
             isPrimary = false,
             onClick = onCreateFolder
-        )
-
-        VrIconPillButton(
-            icon = Icons.Rounded.Dashboard,
-            contentDescription = "Виджеты и монитор",
-            showBadgeDot = false,
-            onClick = onOpenWidgets
         )
 
         VrIconPillButton(

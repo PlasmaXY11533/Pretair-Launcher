@@ -210,6 +210,11 @@ class LauncherRepository(context: Context) {
             state.copy(dockPackages = updated)
         }
 
+    suspend fun saveDockOrder(orderedPackages: List<String>): LauncherState =
+        updateState { state ->
+            state.copy(dockPackages = orderedPackages)
+        }
+
     suspend fun setFolderLocked(folderId: String, locked: Boolean, newPinCode: String? = null): LauncherState =
         updateState { state ->
             val nextPin = newPinCode ?: state.settings.folderPinCode
