@@ -143,6 +143,13 @@ class LauncherRepository(context: Context) {
         )
     }
 
+    suspend fun recordRecentLaunch(packageName: String, maxItems: Int = 6): LauncherState =
+        updateState { state ->
+            val updatedRecents = (listOf(packageName) + state.recentPackages.filterNot { it == packageName })
+                .take(maxItems)
+            state.copy(recentPackages = updatedRecents)
+        }
+
     suspend fun updateSettings(transform: (LauncherSettings) -> LauncherSettings): LauncherState =
         updateState { state ->
             state.copy(settings = transform(state.settings))

@@ -12,6 +12,7 @@ enum class UiStyle {
 data class LauncherState(
     val folders: List<Folder> = emptyList(),
     val pinnedApps: List<PinnedApp> = emptyList(),
+    val recentPackages: List<String> = emptyList(),
     val settings: LauncherSettings = LauncherSettings()
 )
 

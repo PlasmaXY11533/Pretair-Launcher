@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -108,6 +110,7 @@ import coil.request.ImageRequest
 import com.pretair.launcher.data.Folder
 import com.pretair.launcher.data.LauncherSettings
 import com.pretair.launcher.data.PinnedApp
+import com.pretair.launcher.system.SystemSnapshot
 import com.pretair.launcher.system.UpdateInfo
 import com.pretair.launcher.ui.LauncherUiState
 import com.pretair.launcher.ui.LauncherViewModel
@@ -176,6 +179,10 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onPickWallpaper = viewModel::setWallpaperFromUri,
         onClearWallpaper = viewModel::clearWallpaper,
         onOpenMetaStoreUpdate = viewModel::openMetaStoreUpdate,
+        onReadSystemSnapshot = viewModel::readSystemSnapshot,
+        onIsVpnActive = viewModel::isVpnActive,
+        onOpenSystemAction = viewModel::openSystemAction,
+        onClearUpdateCache = viewModel::clearUpdateCache,
         onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
         onDownloadUpdate = viewModel::startUpdateDownload,
         onCancelUpdateDownload = viewModel::cancelUpdateDownload,
@@ -208,6 +215,10 @@ fun HomeScreenContent(
     onPickWallpaper: (Uri) -> Unit,
     onClearWallpaper: () -> Unit,
     onOpenMetaStoreUpdate: (String) -> Unit,
+    onReadSystemSnapshot: () -> SystemSnapshot,
+    onIsVpnActive: () -> Boolean,
+    onOpenSystemAction: (String) -> Unit,
+    onClearUpdateCache: () -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (UpdateInfo) -> Unit,
     onCancelUpdateDownload: () -> Unit,
@@ -223,6 +234,7 @@ fun HomeScreenContent(
     var showAppPickerForFolderId by remember { mutableStateOf<String?>(null) }
     var showAppPicker by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var showWidgetsDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
     var folderToRename by remember { mutableStateOf<Folder?>(null) }
@@ -305,6 +317,7 @@ fun HomeScreenContent(
                     folderCount = uiState.sortedFolders.size,
                     appCount = uiState.launcherState.pinnedApps.size,
                     showPermissionDot = needsPermissionsAttention,
+                    isVpnActiveProvider = onIsVpnActive,
                     onRefresh = onRefreshApps,
                     onAddApps = {
                         onRefreshApps()
@@ -312,6 +325,7 @@ fun HomeScreenContent(
                         showAppPicker = true
                     },
                     onCreateFolder = { showCreateFolderDialog = true },
+                    onOpenWidgets = { showWidgetsDialog = true },
                     onOpenSettings = {
                         onRefreshPermissions()
                         showSettingsDialog = true
@@ -486,6 +500,23 @@ fun HomeScreenContent(
                 onSyncPinnedApps(selectedPackages, showAppPickerForFolderId)
                 showAppPicker = false
             }
+        )
+    }
+
+    // Widgets / System Monitor modal
+    if (showWidgetsDialog) {
+        val recentInstalledApps = remember(uiState.launcherState.recentPackages, uiState.installedAppsMap) {
+            uiState.launcherState.recentPackages.mapNotNull { uiState.installedAppsMap[it] }
+        }
+        WidgetsDialog(
+            readSystemSnapshot = onReadSystemSnapshot,
+            recentApps = recentInstalledApps,
+            getCachedIcon = getCachedIcon,
+            loadIcon = loadIcon,
+            onLaunchApp = onLaunchApp,
+            onOpenSystemAction = onOpenSystemAction,
+            onClearUpdateCache = onClearUpdateCache,
+            onDismiss = { showWidgetsDialog = false }
         )
     }
 
@@ -1138,9 +1169,11 @@ private fun TopHeaderBar(
     folderCount: Int,
     appCount: Int,
     showPermissionDot: Boolean,
+    isVpnActiveProvider: () -> Boolean,
     onRefresh: () -> Unit,
     onAddApps: () -> Unit,
     onCreateFolder: () -> Unit,
+    onOpenWidgets: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
@@ -1209,8 +1242,11 @@ private fun TopHeaderBar(
             }
         }
 
-        // Live VR headset clock & battery pill
-        QuestStatusPill()
+        // Live VR headset clock, VPN & battery pill (tapping opens Widgets Monitor!)
+        QuestStatusPill(
+            isVpnActiveProvider = isVpnActiveProvider,
+            onClick = onOpenWidgets
+        )
 
         VrActionPillButton(
             text = "Добавить",
@@ -1224,6 +1260,13 @@ private fun TopHeaderBar(
             icon = Icons.Rounded.CreateNewFolder,
             isPrimary = false,
             onClick = onCreateFolder
+        )
+
+        VrIconPillButton(
+            icon = Icons.Rounded.Dashboard,
+            contentDescription = "Виджеты и монитор",
+            showBadgeDot = false,
+            onClick = onOpenWidgets
         )
 
         VrIconPillButton(
@@ -1243,18 +1286,25 @@ private fun TopHeaderBar(
 }
 
 @Composable
-private fun QuestStatusPill() {
+private fun QuestStatusPill(
+    isVpnActiveProvider: () -> Boolean,
+    onClick: () -> Unit
+) {
     val context = LocalContext.current
     val appearance = LocalPretairAppearance.current
     val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
 
     var timeText by remember { mutableStateOf(timeFormat.format(Date())) }
     var batteryPct by remember { mutableIntStateOf(-1) }
     var isCharging by remember { mutableStateOf(false) }
+    var isVpnActive by remember { mutableStateOf(false) }
 
     LaunchedEffect(context) {
         while (true) {
             timeText = timeFormat.format(Date())
+            isVpnActive = isVpnActiveProvider()
             val batteryIntent = runCatching {
                 context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             }.getOrNull()
@@ -1277,15 +1327,24 @@ private fun QuestStatusPill() {
             .height(48.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(
-                if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.08f)
-                else appearance.tonalSurfaceElevated
+                when {
+                    appearance.isLiquidGlass && isHovered -> Color.White.copy(alpha = 0.16f)
+                    appearance.isLiquidGlass -> Color.White.copy(alpha = 0.08f)
+                    isHovered -> appearance.tonalSurfaceHover
+                    else -> appearance.tonalSurfaceElevated
+                }
             )
             .border(
                 1.dp,
-                if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.16f)
-                else appearance.tonalBorder,
+                when {
+                    isHovered -> appearance.accent
+                    appearance.isLiquidGlass -> Color.White.copy(alpha = 0.16f)
+                    else -> appearance.tonalBorder
+                },
                 RoundedCornerShape(16.dp)
             )
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1295,6 +1354,15 @@ private fun QuestStatusPill() {
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = PretairColors.TextPrimary
         )
+
+        if (isVpnActive) {
+            Icon(
+                imageVector = Icons.Rounded.Shield,
+                contentDescription = "VPN активен",
+                tint = PretairColors.Success,
+                modifier = Modifier.size(16.dp)
+            )
+        }
 
         if (batteryPct in 0..100) {
             val batteryColor = when {

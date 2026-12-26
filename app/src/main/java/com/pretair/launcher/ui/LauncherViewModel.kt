@@ -22,6 +22,8 @@ import com.pretair.launcher.system.InstallLaunchResult
 import com.pretair.launcher.system.LauncherAccessibilityService
 import com.pretair.launcher.system.MetaStoreAppUpdate
 import com.pretair.launcher.system.MetaStoreUpdateChecker
+import com.pretair.launcher.system.SystemMonitor
+import com.pretair.launcher.system.SystemSnapshot
 import com.pretair.launcher.system.UpdateInfo
 import com.pretair.launcher.system.UpdateManager
 import kotlinx.coroutines.Job
@@ -88,6 +90,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val scanner = AppScanner(appContext)
     private val updateManager = UpdateManager(appContext)
     private val metaStoreUpdateChecker = MetaStoreUpdateChecker(appContext)
+    private val systemMonitor = SystemMonitor(appContext)
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -321,9 +324,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun readSystemSnapshot(): SystemSnapshot = systemMonitor.readSnapshot()
+
+    fun isVpnActive(): Boolean = systemMonitor.isVpnConnected()
+
+    fun openSystemAction(action: String) {
+        if (!systemMonitor.openSystemAction(action)) {
+            postMessage("Не удалось открыть системный раздел")
+        }
+    }
+
+    fun clearUpdateCache() {
+        systemMonitor.clearUpdateCache()
+        postMessage("Кэш обновлений очищен")
+    }
+
     fun launchApp(packageName: String) {
         val launched = scanner.launchApp(packageName)
-        if (!launched) {
+        if (launched) {
+            viewModelScope.launch {
+                val updated = repository.recordRecentLaunch(packageName)
+                _uiState.update { it.copy(launcherState = updated) }
+            }
+        } else {
             postMessage("Не удалось запустить приложение ($packageName)")
         }
     }
