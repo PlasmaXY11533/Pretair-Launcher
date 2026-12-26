@@ -1,0 +1,223 @@
+package com.pretair.launcher.data
+
+import android.content.Context
+import android.net.Uri
+import android.webkit.MimeTypeMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+
+class LauncherRepository(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val stateFile = File(appContext.filesDir, STATE_FILE_NAME)
+    private val tempFile = File(appContext.filesDir, "$STATE_FILE_NAME.tmp")
+    private val mutex = Mutex()
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        prettyPrint = true
+        encodeDefaults = true
+    }
+
+    fun loadStateSync(): LauncherState {
+        return synchronized(FILE_LOCK) {
+            if (!stateFile.exists()) return@synchronized LauncherState()
+            runCatching {
+                val raw = stateFile.readText(Charsets.UTF_8)
+                if (raw.isBlank()) LauncherState() else json.decodeFromString<LauncherState>(raw)
+            }.getOrDefault(LauncherState())
+        }
+    }
+
+    suspend fun loadState(): LauncherState = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            loadStateSync()
+        }
+    }
+
+    suspend fun saveState(state: LauncherState) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            writeStateSync(state)
+        }
+    }
+
+    suspend fun updateState(transform: (LauncherState) -> LauncherState): LauncherState =
+        mutex.withLock {
+            withContext(Dispatchers.IO) {
+                val current = loadStateSync()
+                val updated = transform(current)
+                writeStateSync(updated)
+                updated
+            }
+        }
+
+    suspend fun createFolder(name: String): LauncherState = updateState { state ->
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return@updateState state
+        val nextOrder = (state.folders.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val newFolder = Folder(
+            id = UUID.randomUUID().toString(),
+            name = trimmed,
+            sortOrder = nextOrder
+        )
+        state.copy(folders = state.folders + newFolder)
+    }
+
+    suspend fun renameFolder(folderId: String, newName: String): LauncherState = updateState { state ->
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return@updateState state
+        state.copy(
+            folders = state.folders.map { folder ->
+                if (folder.id == folderId) folder.copy(name = trimmed) else folder
+            }
+        )
+    }
+
+    suspend fun deleteFolder(folderId: String): LauncherState = updateState { state ->
+        val remainingFolders = state.folders
+            .filterNot { it.id == folderId }
+            .sortedBy { it.sortOrder }
+            .mapIndexed { index, folder -> folder.copy(sortOrder = index) }
+
+        val updatedApps = state.pinnedApps.map { app ->
+            if (app.folderId == folderId) app.copy(folderId = null) else app
+        }
+
+        state.copy(
+            folders = remainingFolders,
+            pinnedApps = updatedApps
+        )
+    }
+
+    suspend fun syncPinnedApps(
+        selectedPackages: Set<String>,
+        defaultFolderId: String? = null
+    ): LauncherState = updateState { state ->
+        val existingByPackage = state.pinnedApps.associateBy { it.packageName }
+        val keptApps = state.pinnedApps.filter { it.packageName in selectedPackages }
+        var nextOrder = (keptApps.maxOfOrNull { it.sortOrder } ?: -1) + 1
+
+        val newlyAdded = selectedPackages
+            .filterNot { it in existingByPackage }
+            .sorted()
+            .map { pkg ->
+                PinnedApp(
+                    packageName = pkg,
+                    folderId = defaultFolderId,
+                    customLabel = null,
+                    sortOrder = nextOrder++
+                )
+            }
+
+        state.copy(pinnedApps = keptApps + newlyAdded)
+    }
+
+    suspend fun moveAppToFolder(packageName: String, folderId: String?): LauncherState =
+        updateState { state ->
+            state.copy(
+                pinnedApps = state.pinnedApps.map { app ->
+                    if (app.packageName == packageName) app.copy(folderId = folderId) else app
+                }
+            )
+        }
+
+    suspend fun renamePinnedApp(packageName: String, customLabel: String?): LauncherState =
+        updateState { state ->
+            val normalized = customLabel?.trim()?.takeIf { it.isNotEmpty() }
+            state.copy(
+                pinnedApps = state.pinnedApps.map { app ->
+                    if (app.packageName == packageName) app.copy(customLabel = normalized) else app
+                }
+            )
+        }
+
+    suspend fun unpinApp(packageName: String): LauncherState = updateState { state ->
+        state.copy(
+            pinnedApps = state.pinnedApps.filterNot { it.packageName == packageName }
+        )
+    }
+
+    suspend fun updateSettings(transform: (LauncherSettings) -> LauncherSettings): LauncherState =
+        updateState { state ->
+            state.copy(settings = transform(state.settings))
+        }
+
+    suspend fun saveWallpaperFromUri(uri: Uri): LauncherState? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val mimeType = appContext.contentResolver.getType(uri)
+            val ext = MimeTypeMap.getSingleton()
+                .getExtensionFromMimeType(mimeType)
+                ?.lowercase()
+                ?.takeIf { it.isNotBlank() }
+                ?: "img"
+
+            val targetFile = File(appContext.filesDir, "wallpaper_${System.currentTimeMillis()}.$ext")
+            val copied = runCatching {
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    targetFile.outputStream().use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: return@runCatching false
+                true
+            }.getOrDefault(false)
+
+            if (!copied || !targetFile.exists()) {
+                targetFile.delete()
+                return@withContext null
+            }
+
+            val current = loadStateSync()
+            current.settings.wallpaperPath?.let { oldPath ->
+                val oldFile = File(oldPath)
+                if (oldFile.exists() && oldFile.absolutePath != targetFile.absolutePath) {
+                    oldFile.delete()
+                }
+            }
+
+            val updated = current.copy(
+                settings = current.settings.copy(wallpaperPath = targetFile.absolutePath)
+            )
+            writeStateSync(updated)
+            updated
+        }
+    }
+
+    suspend fun clearWallpaper(): LauncherState = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val current = loadStateSync()
+            current.settings.wallpaperPath?.let { oldPath ->
+                runCatching { File(oldPath).delete() }
+            }
+            val updated = current.copy(
+                settings = current.settings.copy(wallpaperPath = null)
+            )
+            writeStateSync(updated)
+            updated
+        }
+    }
+
+    private fun writeStateSync(state: LauncherState) {
+        synchronized(FILE_LOCK) {
+            val encoded = json.encodeToString(state)
+            tempFile.writeText(encoded, Charsets.UTF_8)
+            if (stateFile.exists() && !stateFile.delete()) {
+                stateFile.writeText(encoded, Charsets.UTF_8)
+                tempFile.delete()
+            } else if (!tempFile.renameTo(stateFile)) {
+                stateFile.writeText(encoded, Charsets.UTF_8)
+                tempFile.delete()
+            }
+        }
+    }
+
+    companion object {
+        private const val STATE_FILE_NAME = "launcher_state.json"
+        private val FILE_LOCK = Any()
+    }
+}

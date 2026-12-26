@@ -1,0 +1,410 @@
+package com.pretair.launcher.ui
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.net.Uri
+import android.provider.Settings
+import android.text.TextUtils
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.pretair.launcher.BuildConfig
+import com.pretair.launcher.data.AppScanner
+import com.pretair.launcher.data.Folder
+import com.pretair.launcher.data.InstalledApp
+import com.pretair.launcher.data.LauncherRepository
+import com.pretair.launcher.data.LauncherSettings
+import com.pretair.launcher.data.LauncherState
+import com.pretair.launcher.data.PinnedApp
+import com.pretair.launcher.system.InstallLaunchResult
+import com.pretair.launcher.system.LauncherAccessibilityService
+import com.pretair.launcher.system.UpdateInfo
+import com.pretair.launcher.system.UpdateManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+
+sealed interface UpdateBannerState {
+    data object Hidden : UpdateBannerState
+    data object Checking : UpdateBannerState
+    data class Available(val info: UpdateInfo) : UpdateBannerState
+    data class Downloading(
+        val info: UpdateInfo,
+        val downloadedBytes: Long,
+        val totalBytes: Long
+    ) : UpdateBannerState {
+        val progress: Float
+            get() = if (totalBytes > 0L) (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else -1f
+    }
+    data class ReadyToInstall(val info: UpdateInfo, val apkFile: File) : UpdateBannerState
+    data class NeedsInstallPermission(val info: UpdateInfo, val apkFile: File) : UpdateBannerState
+    data class Error(val info: UpdateInfo?, val message: String) : UpdateBannerState
+}
+
+@Immutable
+data class LauncherUiState(
+    val launcherState: LauncherState = LauncherState(),
+    val installedApps: List<InstalledApp> = emptyList(),
+    val installedAppsMap: Map<String, InstalledApp> = emptyMap(),
+    val isLoading: Boolean = true,
+    val openFolderId: String? = null,
+    val hasOverlayPermission: Boolean = false,
+    val isAccessibilityEnabled: Boolean = false,
+    val updateState: UpdateBannerState = UpdateBannerState.Hidden,
+    val snackbarMessage: String? = null
+) {
+    val sortedFolders: List<Folder>
+        get() = launcherState.folders.sortedBy { it.sortOrder }
+
+    val rootPinnedApps: List<PinnedApp>
+        get() = launcherState.pinnedApps
+            .filter { it.folderId == null }
+            .sortedBy { it.sortOrder }
+
+    fun appsInFolder(folderId: String): List<PinnedApp> =
+        launcherState.pinnedApps
+            .filter { it.folderId == folderId }
+            .sortedBy { it.sortOrder }
+
+    fun resolveLabel(pinnedApp: PinnedApp): String =
+        pinnedApp.customLabel?.takeIf { it.isNotBlank() }
+            ?: installedAppsMap[pinnedApp.packageName]?.label
+            ?: pinnedApp.packageName
+}
+
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val appContext = application.applicationContext
+    private val repository = LauncherRepository(appContext)
+    private val scanner = AppScanner(appContext)
+    private val updateManager = UpdateManager(appContext)
+
+    private val _uiState = MutableStateFlow(LauncherUiState())
+    val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    private var downloadJob: Job? = null
+
+    init {
+        loadInitialData()
+        checkForUpdates(silent = true)
+    }
+
+    private fun loadInitialData() {
+        // Fast path: show saved state immediately (<50ms) without waiting for PackageManager scan
+        viewModelScope.launch {
+            val savedState = repository.loadState()
+            val overlay = Settings.canDrawOverlays(appContext)
+            val accessibility = isAccessibilityServiceEnabled(appContext)
+            _uiState.update {
+                it.copy(
+                    launcherState = savedState,
+                    isLoading = false,
+                    hasOverlayPermission = overlay,
+                    isAccessibilityEnabled = accessibility
+                )
+            }
+        }
+
+        // Background scan of installed packages
+        viewModelScope.launch {
+            val installed = scanner.scanInstalledApps()
+            _uiState.update {
+                it.copy(
+                    installedApps = installed,
+                    installedAppsMap = installed.associateBy { app -> app.packageName }
+                )
+            }
+        }
+    }
+
+    fun onActivityResumed() {
+        refreshPermissionStatus()
+        // If user just returned from granting "Install unknown apps", immediately trigger installer!
+        val currentUpdate = _uiState.value.updateState
+        if (currentUpdate is UpdateBannerState.NeedsInstallPermission &&
+            updateManager.canRequestPackageInstalls()
+        ) {
+            installDownloadedUpdate(currentUpdate.info, currentUpdate.apkFile)
+        }
+    }
+
+    fun checkForUpdates(silent: Boolean = false) {
+        if (_uiState.value.updateState is UpdateBannerState.Downloading) return
+        viewModelScope.launch {
+            if (!silent) {
+                _uiState.update { it.copy(updateState = UpdateBannerState.Checking) }
+            }
+            val result = updateManager.checkForUpdate(BuildConfig.VERSION_NAME)
+            result.fold(
+                onSuccess = { info ->
+                    if (info != null) {
+                        _uiState.update { it.copy(updateState = UpdateBannerState.Available(info)) }
+                    } else {
+                        _uiState.update { it.copy(updateState = UpdateBannerState.Hidden) }
+                        if (!silent) {
+                            postMessage("Установлена последняя версия (v${BuildConfig.VERSION_NAME})")
+                        }
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update { it.copy(updateState = UpdateBannerState.Hidden) }
+                    if (!silent) {
+                        postMessage("Не удалось проверить обновления: ${err.message ?: "нет сети"}")
+                    }
+                }
+            )
+        }
+    }
+
+    fun startUpdateDownload(info: UpdateInfo) {
+        downloadJob?.cancel()
+        downloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    updateState = UpdateBannerState.Downloading(
+                        info = info,
+                        downloadedBytes = 0L,
+                        totalBytes = info.apkSizeBytes
+                    )
+                )
+            }
+
+            val downloadResult = updateManager.downloadApk(info) { downloaded, total ->
+                _uiState.update { state ->
+                    if (state.updateState is UpdateBannerState.Downloading) {
+                        state.copy(
+                            updateState = UpdateBannerState.Downloading(
+                                info = info,
+                                downloadedBytes = downloaded,
+                                totalBytes = total
+                            )
+                        )
+                    } else {
+                        state
+                    }
+                }
+            }
+
+            downloadResult.fold(
+                onSuccess = { apkFile ->
+                    installDownloadedUpdate(info, apkFile)
+                },
+                onFailure = { err ->
+                    if (err is kotlinx.coroutines.CancellationException) {
+                        _uiState.update { it.copy(updateState = UpdateBannerState.Available(info)) }
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                updateState = UpdateBannerState.Error(
+                                    info = info,
+                                    message = err.message ?: "Ошибка скачивания"
+                                )
+                            )
+                        }
+                    }
+                }
+            )
+        }
+    }
+
+    fun cancelUpdateDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+    }
+
+    fun installDownloadedUpdate(info: UpdateInfo, apkFile: File) {
+        when (updateManager.triggerSystemInstall(apkFile)) {
+            InstallLaunchResult.LAUNCHED -> {
+                _uiState.update { it.copy(updateState = UpdateBannerState.ReadyToInstall(info, apkFile)) }
+            }
+            InstallLaunchResult.NEEDS_PERMISSION -> {
+                _uiState.update {
+                    it.copy(updateState = UpdateBannerState.NeedsInstallPermission(info, apkFile))
+                }
+                updateManager.openInstallPermissionSettings()
+            }
+            InstallLaunchResult.FAILED -> {
+                _uiState.update {
+                    it.copy(
+                        updateState = UpdateBannerState.Error(
+                            info = info,
+                            message = "Не удалось открыть установщик APK"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun openInstallPermissionSettings() {
+        updateManager.openInstallPermissionSettings()
+    }
+
+    fun dismissUpdateBanner() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _uiState.update { it.copy(updateState = UpdateBannerState.Hidden) }
+    }
+
+    fun refreshInstalledApps() {
+        viewModelScope.launch {
+            val installed = scanner.scanInstalledApps()
+            _uiState.update {
+                it.copy(
+                    installedApps = installed,
+                    installedAppsMap = installed.associateBy { app -> app.packageName }
+                )
+            }
+        }
+    }
+
+    fun refreshPermissionStatus() {
+        val overlay = Settings.canDrawOverlays(appContext)
+        val accessibility = isAccessibilityServiceEnabled(appContext)
+        _uiState.update {
+            it.copy(
+                hasOverlayPermission = overlay,
+                isAccessibilityEnabled = accessibility
+            )
+        }
+    }
+
+    fun launchApp(packageName: String) {
+        val launched = scanner.launchApp(packageName)
+        if (!launched) {
+            postMessage("Не удалось запустить приложение ($packageName)")
+        }
+    }
+
+    fun openFolder(folderId: String?) {
+        _uiState.update { it.copy(openFolderId = folderId) }
+    }
+
+    fun createFolder(name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val updated = repository.createFolder(name)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun renameFolder(folderId: String, newName: String) {
+        if (newName.isBlank()) return
+        viewModelScope.launch {
+            val updated = repository.renameFolder(folderId, newName)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        viewModelScope.launch {
+            val updated = repository.deleteFolder(folderId)
+            _uiState.update { state ->
+                state.copy(
+                    launcherState = updated,
+                    openFolderId = if (state.openFolderId == folderId) null else state.openFolderId
+                )
+            }
+            postMessage("Папка удалена, приложения перенесены на главный экран")
+        }
+    }
+
+    fun syncPinnedApps(selectedPackages: Set<String>, defaultFolderId: String? = null) {
+        viewModelScope.launch {
+            val updated = repository.syncPinnedApps(selectedPackages, defaultFolderId)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun moveAppToFolder(packageName: String, folderId: String?) {
+        viewModelScope.launch {
+            val updated = repository.moveAppToFolder(packageName, folderId)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun renamePinnedApp(packageName: String, customLabel: String?) {
+        viewModelScope.launch {
+            val updated = repository.renamePinnedApp(packageName, customLabel)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun unpinApp(packageName: String) {
+        viewModelScope.launch {
+            val updated = repository.unpinApp(packageName)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun updateSettings(transform: (LauncherSettings) -> LauncherSettings) {
+        viewModelScope.launch {
+            val updated = repository.updateSettings(transform)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun setWallpaperFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val updated = repository.saveWallpaperFromUri(uri)
+            if (updated != null) {
+                _uiState.update { it.copy(launcherState = updated) }
+                postMessage("Обои обновлены")
+            } else {
+                postMessage("Не удалось загрузить выбранный файл")
+            }
+        }
+    }
+
+    fun clearWallpaper() {
+        viewModelScope.launch {
+            val updated = repository.clearWallpaper()
+            _uiState.update { it.copy(launcherState = updated) }
+            postMessage("Обои сброшены")
+        }
+    }
+
+    suspend fun loadAppIcon(packageName: String): ImageBitmap? = scanner.loadAppIcon(packageName)
+
+    fun getCachedIcon(packageName: String): ImageBitmap? = scanner.getCachedIcon(packageName)
+
+    fun postMessage(message: String) {
+        _uiState.update { it.copy(snackbarMessage = message) }
+    }
+
+    fun clearMessage() {
+        _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    companion object {
+        fun isAccessibilityServiceEnabled(context: Context): Boolean {
+            val expectedComponent = ComponentName(context, LauncherAccessibilityService::class.java)
+            val enabledServices = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+
+            val splitter = TextUtils.SimpleStringSplitter(':')
+            splitter.setString(enabledServices)
+            while (splitter.hasNext()) {
+                val raw = splitter.next()
+                val parsed = ComponentName.unflattenFromString(raw)
+                if (parsed != null && parsed == expectedComponent) {
+                    return true
+                }
+                if (raw.equals(expectedComponent.flattenToShortString(), ignoreCase = true) ||
+                    raw.equals(expectedComponent.flattenToString(), ignoreCase = true)
+                ) {
+                    return true
+                }
+            }
+            return false
+        }
+    }
+}

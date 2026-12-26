@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pretair Launcher</string>
+    <string name="accessibility_service_label">Pretair Launcher Auto-Launch</string>
+    <string name="accessibility_service_description">Автозапуск Pretair Launcher после пробуждения Meta Quest и быстрый перехват выбранного ярлыка.</string>
+</resources>

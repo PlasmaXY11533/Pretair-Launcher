@@ -1,0 +1,1137 @@
+package com.pretair.launcher.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.pretair.launcher.BuildConfig
+import com.pretair.launcher.data.InstalledApp
+import com.pretair.launcher.data.LauncherSettings
+import com.pretair.launcher.data.UiStyle
+import com.pretair.launcher.ui.components.AppIconImage
+import com.pretair.launcher.ui.theme.LocalPretairAppearance
+import com.pretair.launcher.ui.theme.PretairColors
+import java.io.File
+import kotlin.math.roundToInt
+
+private val ADB_CHEATSHEET = """
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
+adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
+""".trimIndent()
+
+@Composable
+fun SettingsDialog(
+    settings: LauncherSettings,
+    installedApps: List<InstalledApp>,
+    hasOverlayPermission: Boolean,
+    isAccessibilityEnabled: Boolean,
+    isCheckingUpdates: Boolean,
+    getCachedIcon: (String) -> ImageBitmap?,
+    loadIcon: suspend (String) -> ImageBitmap?,
+    onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onPickWallpaper: (Uri) -> Unit,
+    onClearWallpaper: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onRefreshPermissions: () -> Unit,
+    onNotifyCopied: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
+    var showTriggerPicker by remember { mutableStateOf(false) }
+
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onPickWallpaper(uri)
+        }
+    }
+
+    val selectedTriggerApp = remember(settings.hijackTriggerPackage, installedApps) {
+        settings.hijackTriggerPackage?.let { pkg ->
+            installedApps.firstOrNull { it.packageName == pkg }
+        }
+    }
+
+    val wallpaperFileName = remember(settings.wallpaperPath) {
+        settings.wallpaperPath?.let { File(it).name }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.88f)
+                .fillMaxHeight(0.88f),
+            shape = RoundedCornerShape(28.dp),
+            color = appearance.tonalBackground,
+            tonalElevation = 0.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(1.dp, appearance.tonalBorder, RoundedCornerShape(28.dp))
+            ) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(appearance.tonalSurfaceElevated)
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Настройки Pretair",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PretairColors.TextPrimary
+                        )
+                        Text(
+                            text = "Внешний вид, обои, автозапуск и системные разрешения",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PretairColors.TextSecondary
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(appearance.tonalSurfaceHover)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Закрыть",
+                            tint = PretairColors.TextPrimary
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = PretairColors.BorderSubtle)
+
+                // Body
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    // Section 0: Appearance (Material 3 / Liquid Glass, Color, Scale, Opacity, Wallpaper/GIF)
+                    SettingsSectionCard(
+                        title = "Внешний вид",
+                        icon = Icons.Rounded.Palette
+                    ) {
+                        Text(
+                            text = "Стиль интерфейса",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            StyleOptionCard(
+                                title = "Material 3",
+                                subtitle = "Чёткие тональные поверхности",
+                                icon = Icons.Rounded.Layers,
+                                selected = settings.uiStyle == UiStyle.MATERIAL3,
+                                onClick = {
+                                    onUpdateSettings { it.copy(uiStyle = UiStyle.MATERIAL3) }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            StyleOptionCard(
+                                title = "Liquid Glass",
+                                subtitle = "Живой blur и стеклянные блики",
+                                icon = Icons.Rounded.AutoAwesome,
+                                selected = settings.uiStyle == UiStyle.LIQUID_GLASS,
+                                onClick = {
+                                    onUpdateSettings { it.copy(uiStyle = UiStyle.LIQUID_GLASS) }
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        Text(
+                            text = "Акцентный цвет",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            PretairColors.AccentPresets.forEach { preset ->
+                                val isSelected = settings.accentColorHex == preset.hex
+                                AccentSwatch(
+                                    color = Color(preset.hex),
+                                    selected = isSelected,
+                                    onClick = {
+                                        onUpdateSettings { it.copy(accentColorHex = preset.hex) }
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        LabeledSliderRow(
+                            title = "Масштаб интерфейса",
+                            valueText = "${(settings.uiScale * 100).roundToInt()}%",
+                            value = settings.uiScale,
+                            valueRange = 0.8f..1.3f,
+                            onValueChange = { v ->
+                                val snapped = (v * 20f).roundToInt() / 20f
+                                onUpdateSettings { it.copy(uiScale = snapped) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LabeledSliderRow(
+                            title = "Непрозрачность карточек и шапки",
+                            valueText = "${(settings.surfaceOpacity * 100).roundToInt()}%",
+                            value = settings.surfaceOpacity,
+                            valueRange = 0.25f..1.0f,
+                            onValueChange = { v ->
+                                val snapped = (v * 20f).roundToInt() / 20f
+                                onUpdateSettings { it.copy(surfaceOpacity = snapped) }
+                            }
+                        )
+
+                        if (settings.uiStyle == UiStyle.LIQUID_GLASS) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            LabeledSliderRow(
+                                title = "Сила размытия Liquid Glass",
+                                valueText = "${settings.glassBlurDp.roundToInt()} dp",
+                                value = settings.glassBlurDp,
+                                valueRange = 8f..36f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassBlurDp = v.roundToInt().toFloat()) }
+                                }
+                            )
+                        }
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 14.dp)
+                        )
+
+                        // Wallpaper / GIF picker
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(appearance.accentSoft),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Image,
+                                    contentDescription = null,
+                                    tint = appearance.accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Обои (фото или GIF)",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = PretairColors.TextPrimary
+                                )
+                                Text(
+                                    text = wallpaperFileName ?: "Стандартный тёмный градиент",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PretairColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            if (settings.wallpaperPath != null) {
+                                OutlinedButton(
+                                    onClick = onClearWallpaper,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Сбросить", color = PretairColors.Danger)
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+
+                            Button(
+                                onClick = { wallpaperPickerLauncher.launch(arrayOf("image/*")) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appearance.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Выбрать")
+                            }
+                        }
+
+                        if (settings.wallpaperPath != null) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            LabeledSliderRow(
+                                title = "Затемнение обоев",
+                                valueText = "${(settings.wallpaperDim * 100).roundToInt()}%",
+                                value = settings.wallpaperDim,
+                                valueRange = 0f..0.85f,
+                                onValueChange = { v ->
+                                    val snapped = (v * 20f).roundToInt() / 20f
+                                    onUpdateSettings { it.copy(wallpaperDim = snapped) }
+                                }
+                            )
+                        }
+                    }
+
+                    // Section 1: Auto-launch
+                    SettingsSectionCard(
+                        title = "Автозапуск",
+                        icon = Icons.Rounded.PowerSettingsNew
+                    ) {
+                        SettingSwitchRow(
+                            title = "Автозапуск при включении",
+                            subtitle = "Открывает Pretair через 7 сек. после полной перезагрузки шлема",
+                            checked = settings.autoLaunchOnBoot,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(autoLaunchOnBoot = enabled) }
+                            }
+                        )
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+
+                        SettingSwitchRow(
+                            title = "Автозапуск после сна",
+                            subtitle = "Открывает лаунчер при пробуждении шлема (требуется Accessibility Service)",
+                            checked = settings.autoLaunchOnWake,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(autoLaunchOnWake = enabled) }
+                            }
+                        )
+                    }
+
+                    // Section 2: Shortcut Hijack Trigger
+                    SettingsSectionCard(
+                        title = "Быстрый запуск (перехват ярлыка)",
+                        icon = Icons.Rounded.Bolt
+                    ) {
+                        Text(
+                            text = "Выберите любой системный ярлык (например, браузер или редко используемое приложение), чтобы его запуск мгновенно открывал Pretair.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PretairColors.TextSecondary
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(appearance.tonalSurfaceElevated)
+                                .border(1.dp, appearance.tonalBorder, RoundedCornerShape(16.dp))
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (settings.hijackTriggerPackage != null) {
+                                AppIconImage(
+                                    packageName = settings.hijackTriggerPackage,
+                                    label = selectedTriggerApp?.label ?: settings.hijackTriggerPackage,
+                                    getCachedIcon = getCachedIcon,
+                                    loadIcon = loadIcon,
+                                    size = 44.dp,
+                                    cornerRadius = 12.dp
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedTriggerApp?.label ?: settings.hijackTriggerPackage,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = PretairColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = settings.hijackTriggerPackage,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                        color = PretairColors.TextMuted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "Пакет-триггер не выбран",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = PretairColors.TextMuted,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(10.dp))
+
+                            if (settings.hijackTriggerPackage != null) {
+                                OutlinedButton(
+                                    onClick = { onUpdateSettings { it.copy(hijackTriggerPackage = null) } },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Сбросить", color = PretairColors.Danger)
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+
+                            Button(
+                                onClick = { showTriggerPicker = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appearance.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text("Выбрать")
+                            }
+                        }
+                    }
+
+                    // Section 3: Permission status
+                    SettingsSectionCard(
+                        title = "Статус разрешений",
+                        icon = Icons.Rounded.Security,
+                        headerAction = {
+                            OutlinedButton(
+                                onClick = onRefreshPermissions,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.height(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = PretairColors.TextPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Обновить", color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    ) {
+                        PermissionStatusRow(
+                            title = "SYSTEM_ALERT_WINDOW (Поверх окон)",
+                            description = "Позволяет открывать лаунчер из фоновых событий системы",
+                            isGranted = hasOverlayPermission,
+                            onOpenSettings = {
+                                runCatching {
+                                    val intent = Intent(
+                                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                        Uri.parse("package:${context.packageName}")
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }
+                            }
+                        )
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 10.dp)
+                        )
+
+                        PermissionStatusRow(
+                            title = "LauncherAccessibilityService",
+                            description = "Отслеживает пробуждение Quest и перехват выбранного ярлыка",
+                            isGranted = isAccessibilityEnabled,
+                            onOpenSettings = {
+                                runCatching {
+                                    val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    context.startActivity(intent)
+                                }
+                            }
+                        )
+                    }
+
+                    // Section 4: Updates & About
+                    SettingsSectionCard(
+                        title = "Обновления (GitHub Releases)",
+                        icon = Icons.Rounded.SystemUpdate
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Pretair Launcher v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = PretairColors.TextPrimary
+                                )
+                                Text(
+                                    text = "Репозиторий: github.com/${BuildConfig.GITHUB_REPO}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PretairColors.TextSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Button(
+                                onClick = onCheckForUpdates,
+                                enabled = !isCheckingUpdates,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appearance.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                if (isCheckingUpdates) {
+                                    CircularProgressIndicator(
+                                        color = Color.White,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                Text(if (isCheckingUpdates) "Проверка..." else "Проверить обновления")
+                            }
+                        }
+                    }
+
+                    // Section 5: ADB Cheatsheet
+                    SettingsSectionCard(
+                        title = "Шпаргалка ADB (PowerShell)",
+                        icon = Icons.Rounded.Terminal,
+                        headerAction = {
+                            Button(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(ADB_CHEATSHEET))
+                                    onNotifyCopied()
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appearance.tonalSurfaceHover,
+                                    contentColor = PretairColors.TextPrimary
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                modifier = Modifier.height(42.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Копировать", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(PretairColors.BackgroundDeep)
+                                .border(1.dp, PretairColors.BorderSubtle, RoundedCornerShape(14.dp))
+                                .padding(16.dp)
+                        ) {
+                            Text(
+                                text = ADB_CHEATSHEET,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 13.sp,
+                                    lineHeight = 20.sp
+                                ),
+                                color = appearance.accentBright
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTriggerPicker) {
+        TriggerAppPickerDialog(
+            installedApps = installedApps,
+            selectedPackage = settings.hijackTriggerPackage,
+            getCachedIcon = getCachedIcon,
+            loadIcon = loadIcon,
+            onSelect = { pkg ->
+                onUpdateSettings { it.copy(hijackTriggerPackage = pkg) }
+                showTriggerPicker = false
+            },
+            onDismiss = { showTriggerPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun StyleOptionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val appearance = LocalPretairAppearance.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    val bg by animateColorAsState(
+        targetValue = when {
+            selected -> appearance.accentSoft
+            isHovered -> appearance.tonalSurfaceHover
+            else -> appearance.tonalSurfaceElevated
+        },
+        animationSpec = tween(140),
+        label = "styleOptBg"
+    )
+    val border by animateColorAsState(
+        targetValue = when {
+            selected || isHovered -> appearance.accent
+            else -> appearance.tonalBorder
+        },
+        animationSpec = tween(140),
+        label = "styleOptBorder"
+    )
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .border(if (selected) 2.dp else 1.dp, border, RoundedCornerShape(16.dp))
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (selected) appearance.accent else appearance.tonalSurfaceHover),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) Color.White else PretairColors.TextSecondary,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = PretairColors.TextPrimary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelMedium,
+                color = PretairColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccentSwatch(
+    color: Color,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(if (selected || isHovered) color.copy(alpha = 0.25f) else Color.Transparent)
+            .border(
+                width = if (selected) 2.dp else if (isHovered) 1.5.dp else 0.dp,
+                color = if (selected || isHovered) color else Color.Transparent,
+                shape = CircleShape
+            )
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(color),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Выбрано",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LabeledSliderRow(
+    title: String,
+    valueText: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = PretairColors.TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(appearance.accentSoft)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = appearance.accentBright
+                )
+            }
+        }
+        Slider(
+            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
+            onValueChange = onValueChange,
+            valueRange = valueRange,
+            colors = SliderDefaults.colors(
+                thumbColor = appearance.accent,
+                activeTrackColor = appearance.accent,
+                inactiveTrackColor = appearance.tonalSurfaceHover
+            )
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    icon: ImageVector,
+    headerAction: (@Composable () -> Unit)? = null,
+    content: @Composable () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(appearance.tonalSurface)
+            .border(1.dp, appearance.tonalBorder, RoundedCornerShape(20.dp))
+            .padding(18.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(appearance.accentSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = appearance.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = PretairColors.TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            headerAction?.invoke()
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        content()
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = PretairColors.TextPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = PretairColors.TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.width(16.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = appearance.accent,
+                uncheckedThumbColor = PretairColors.TextSecondary,
+                uncheckedTrackColor = appearance.tonalSurfaceHover
+            )
+        )
+    }
+}
+
+@Composable
+private fun PermissionStatusRow(
+    title: String,
+    description: String,
+    isGranted: Boolean,
+    onOpenSettings: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (isGranted) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = if (isGranted) PretairColors.Success else PretairColors.Warning,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                color = PretairColors.TextPrimary
+            )
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = PretairColors.TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(if (isGranted) PretairColors.SuccessSoft else PretairColors.WarningSoft)
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Text(
+                text = if (isGranted) "Активно" else "Не активно",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (isGranted) PretairColors.Success else PretairColors.Warning
+            )
+        }
+        if (!isGranted) {
+            Spacer(modifier = Modifier.width(8.dp))
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(appearance.tonalSurfaceHover)
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                    contentDescription = "Открыть настройки",
+                    tint = PretairColors.TextPrimary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriggerAppPickerDialog(
+    installedApps: List<InstalledApp>,
+    selectedPackage: String?,
+    getCachedIcon: (String) -> ImageBitmap?,
+    loadIcon: suspend (String) -> ImageBitmap?,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(installedApps, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) installedApps
+        else installedApps.filter {
+            it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q)
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.76f)
+                .fillMaxHeight(0.8f),
+            shape = RoundedCornerShape(24.dp),
+            color = appearance.tonalBackground
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(1.dp, appearance.tonalBorder, RoundedCornerShape(24.dp))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(appearance.tonalSurfaceElevated)
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Выберите пакет-триггер",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PretairColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(appearance.tonalSurfaceHover)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Закрыть", tint = PretairColors.TextPrimary)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Поиск приложения...", color = PretairColors.TextMuted) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, tint = PretairColors.TextSecondary) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = appearance.accent,
+                        unfocusedBorderColor = appearance.tonalBorder,
+                        focusedTextColor = PretairColors.TextPrimary,
+                        unfocusedTextColor = PretairColors.TextPrimary,
+                        focusedContainerColor = appearance.tonalSurface,
+                        unfocusedContainerColor = appearance.tonalSurface
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                )
+
+                LazyColumn(
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    items(filtered, key = { it.packageName }) { app ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isHovered by interactionSource.collectIsHoveredAsState()
+                        val isSelected = app.packageName == selectedPackage
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    when {
+                                        isSelected -> appearance.accentSoft
+                                        isHovered -> appearance.tonalSurfaceHover
+                                        else -> appearance.tonalSurface
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isSelected || isHovered) appearance.accent else appearance.tonalBorder,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .hoverable(interactionSource)
+                                .clickable(interactionSource = interactionSource, indication = null) {
+                                    onSelect(app.packageName)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AppIconImage(
+                                packageName = app.packageName,
+                                label = app.label,
+                                getCachedIcon = getCachedIcon,
+                                loadIcon = loadIcon,
+                                size = 40.dp,
+                                cornerRadius = 10.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = app.label,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = PretairColors.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = app.packageName,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                    color = PretairColors.TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

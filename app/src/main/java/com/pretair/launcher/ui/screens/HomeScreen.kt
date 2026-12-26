@@ -1,0 +1,1695 @@
+package com.pretair.launcher.ui.screens
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryFull
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import coil.ImageLoader
+import coil.compose.AsyncImage
+import coil.decode.GifDecoder
+import coil.decode.ImageDecoderDecoder
+import coil.request.ImageRequest
+import com.pretair.launcher.data.Folder
+import com.pretair.launcher.data.LauncherSettings
+import com.pretair.launcher.data.PinnedApp
+import com.pretair.launcher.system.UpdateInfo
+import com.pretair.launcher.ui.LauncherUiState
+import com.pretair.launcher.ui.LauncherViewModel
+import com.pretair.launcher.ui.UpdateBannerState
+import com.pretair.launcher.ui.components.AppTile
+import com.pretair.launcher.ui.components.FolderContentDialog
+import com.pretair.launcher.ui.components.FolderTile
+import com.pretair.launcher.ui.theme.LocalPretairAppearance
+import com.pretair.launcher.ui.theme.PretairColors
+import com.pretair.launcher.ui.theme.pretairSurface
+import dev.chrisbanes.haze.haze
+import kotlinx.coroutines.delay
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private object WallpaperImageLoaderHolder {
+    @Volatile
+    private var instance: ImageLoader? = null
+
+    fun get(context: Context): ImageLoader {
+        return instance ?: synchronized(this) {
+            instance ?: ImageLoader.Builder(context.applicationContext)
+                .components {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        add(ImageDecoderDecoder.Factory())
+                    } else {
+                        add(GifDecoder.Factory())
+                    }
+                }
+                .crossfade(true)
+                .build()
+                .also { instance = it }
+        }
+    }
+}
+
+private enum class HomeQuickFilter(val label: String) {
+    ALL("Все"),
+    VR("VR"),
+    FLAT_2D("2D")
+}
+
+@Composable
+fun HomeScreen(viewModel: LauncherViewModel) {
+    val uiState by viewModel.uiState.collectAsState()
+
+    HomeScreenContent(
+        uiState = uiState,
+        getCachedIcon = viewModel::getCachedIcon,
+        loadIcon = viewModel::loadAppIcon,
+        onRefreshApps = viewModel::refreshInstalledApps,
+        onRefreshPermissions = viewModel::refreshPermissionStatus,
+        onLaunchApp = viewModel::launchApp,
+        onOpenFolder = viewModel::openFolder,
+        onCreateFolder = viewModel::createFolder,
+        onRenameFolder = viewModel::renameFolder,
+        onDeleteFolder = viewModel::deleteFolder,
+        onSyncPinnedApps = viewModel::syncPinnedApps,
+        onMoveAppToFolder = viewModel::moveAppToFolder,
+        onRenamePinnedApp = viewModel::renamePinnedApp,
+        onUnpinApp = viewModel::unpinApp,
+        onUpdateSettings = viewModel::updateSettings,
+        onPickWallpaper = viewModel::setWallpaperFromUri,
+        onClearWallpaper = viewModel::clearWallpaper,
+        onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
+        onDownloadUpdate = viewModel::startUpdateDownload,
+        onCancelUpdateDownload = viewModel::cancelUpdateDownload,
+        onInstallUpdate = viewModel::installDownloadedUpdate,
+        onOpenInstallPermission = viewModel::openInstallPermissionSettings,
+        onDismissUpdateBanner = viewModel::dismissUpdateBanner,
+        onNotify = viewModel::postMessage,
+        onClearMessage = viewModel::clearMessage
+    )
+}
+
+@Composable
+fun HomeScreenContent(
+    uiState: LauncherUiState,
+    getCachedIcon: (String) -> ImageBitmap?,
+    loadIcon: suspend (String) -> ImageBitmap?,
+    onRefreshApps: () -> Unit,
+    onRefreshPermissions: () -> Unit,
+    onLaunchApp: (String) -> Unit,
+    onOpenFolder: (String?) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onRenameFolder: (String, String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onSyncPinnedApps: (Set<String>, String?) -> Unit,
+    onMoveAppToFolder: (String, String?) -> Unit,
+    onRenamePinnedApp: (String, String?) -> Unit,
+    onUnpinApp: (String) -> Unit,
+    onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onPickWallpaper: (Uri) -> Unit,
+    onClearWallpaper: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: (UpdateInfo) -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onInstallUpdate: (UpdateInfo, File) -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
+    onNotify: (String) -> Unit,
+    onClearMessage: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var showAppPickerForFolderId by remember { mutableStateOf<String?>(null) }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+
+    var folderToRename by remember { mutableStateOf<Folder?>(null) }
+    var folderToDelete by remember { mutableStateOf<Folder?>(null) }
+    var appToRename by remember { mutableStateOf<PinnedApp?>(null) }
+    var appToMove by remember { mutableStateOf<PinnedApp?>(null) }
+
+    var homeQuery by remember { mutableStateOf("") }
+    var quickFilter by remember { mutableStateOf(HomeQuickFilter.ALL) }
+
+    LaunchedEffect(uiState.snackbarMessage) {
+        val msg = uiState.snackbarMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            onClearMessage()
+        }
+    }
+
+    val needsPermissionsAttention = !uiState.hasOverlayPermission || !uiState.isAccessibilityEnabled
+    val settings = uiState.launcherState.settings
+    val hasAnyContent = uiState.sortedFolders.isNotEmpty() || uiState.rootPinnedApps.isNotEmpty()
+
+    val filteredFolders = remember(uiState.sortedFolders, homeQuery, quickFilter) {
+        if (quickFilter != HomeQuickFilter.ALL) {
+            emptyList()
+        } else {
+            val q = homeQuery.trim().lowercase()
+            if (q.isEmpty()) uiState.sortedFolders
+            else uiState.sortedFolders.filter { it.name.lowercase().contains(q) }
+        }
+    }
+
+    val filteredRootApps = remember(uiState.rootPinnedApps, uiState.installedAppsMap, homeQuery, quickFilter) {
+        val q = homeQuery.trim().lowercase()
+        uiState.rootPinnedApps.filter { pinned ->
+            val isVr = uiState.installedAppsMap[pinned.packageName]?.isVrApp == true
+            val matchesFilter = when (quickFilter) {
+                HomeQuickFilter.ALL -> true
+                HomeQuickFilter.VR -> isVr
+                HomeQuickFilter.FLAT_2D -> !isVr
+            }
+            val matchesQuery = q.isEmpty() ||
+                uiState.resolveLabel(pinned).lowercase().contains(q) ||
+                pinned.packageName.lowercase().contains(q)
+            matchesFilter && matchesQuery
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        WallpaperBackdropLayer(
+            wallpaperPath = settings.wallpaperPath,
+            wallpaperDim = settings.wallpaperDim,
+            modifier = Modifier
+                .fillMaxSize()
+                .let { mod ->
+                    val hazeState = appearance.hazeState
+                    if (hazeState != null) mod.haze(state = hazeState) else mod
+                }
+        )
+
+        Scaffold(
+            containerColor = Color.Transparent,
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = appearance.tonalSurfaceElevated,
+                        contentColor = PretairColors.TextPrimary,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
+            }
+        ) { innerPadding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                TopHeaderBar(
+                    folderCount = uiState.sortedFolders.size,
+                    appCount = uiState.launcherState.pinnedApps.size,
+                    showPermissionDot = needsPermissionsAttention,
+                    onRefresh = onRefreshApps,
+                    onAddApps = {
+                        onRefreshApps()
+                        showAppPickerForFolderId = null
+                        showAppPicker = true
+                    },
+                    onCreateFolder = { showCreateFolderDialog = true },
+                    onOpenSettings = {
+                        onRefreshPermissions()
+                        showSettingsDialog = true
+                    }
+                )
+
+                // In-app GitHub Releases auto-update banner
+                UpdateNotificationBanner(
+                    state = uiState.updateState,
+                    onDownload = onDownloadUpdate,
+                    onCancelDownload = onCancelUpdateDownload,
+                    onInstall = onInstallUpdate,
+                    onOpenInstallPermission = onOpenInstallPermission,
+                    onDismiss = onDismissUpdateBanner
+                )
+
+                // Quick filter + search bar for 16:9 widescreen navigation
+                if (hasAnyContent) {
+                    HomeQuickControlBar(
+                        query = homeQuery,
+                        onQueryChange = { homeQuery = it },
+                        selectedFilter = quickFilter,
+                        onSelectFilter = { quickFilter = it }
+                    )
+                }
+
+                when {
+                    uiState.isLoading -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = appearance.accent)
+                        }
+                    }
+
+                    !hasAnyContent -> {
+                        EmptyLauncherState(
+                            onAddApps = {
+                                onRefreshApps()
+                                showAppPickerForFolderId = null
+                                showAppPicker = true
+                            },
+                            onCreateFolder = { showCreateFolderDialog = true }
+                        )
+                    }
+
+                    filteredFolders.isEmpty() && filteredRootApps.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "По фильтру ничего не найдено",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PretairColors.TextSecondary
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                TextButton(
+                                    onClick = {
+                                        homeQuery = ""
+                                        quickFilter = HomeQuickFilter.ALL
+                                    },
+                                    modifier = Modifier.height(48.dp)
+                                ) {
+                                    Text("Сбросить фильтр", color = appearance.accentBright)
+                                }
+                            }
+                        }
+                    }
+
+                    else -> {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = (148f * appearance.uiScale).dp),
+                            contentPadding = PaddingValues(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = 8.dp,
+                                bottom = 28.dp
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(
+                                items = filteredFolders,
+                                key = { "folder_${it.id}" },
+                                contentType = { "folder" }
+                            ) { folder ->
+                                FolderTile(
+                                    folder = folder,
+                                    appsInFolder = uiState.appsInFolder(folder.id),
+                                    resolveLabel = uiState::resolveLabel,
+                                    getCachedIcon = getCachedIcon,
+                                    loadIcon = loadIcon,
+                                    onOpen = { onOpenFolder(folder.id) },
+                                    onRename = { folderToRename = folder },
+                                    onDelete = { folderToDelete = folder }
+                                )
+                            }
+
+                            items(
+                                items = filteredRootApps,
+                                key = { "app_${it.packageName}" },
+                                contentType = { "app" }
+                            ) { pinned ->
+                                val installed = uiState.installedAppsMap[pinned.packageName]
+                                AppTile(
+                                    packageName = pinned.packageName,
+                                    label = uiState.resolveLabel(pinned),
+                                    isVrApp = installed?.isVrApp == true,
+                                    isInFolder = false,
+                                    getCachedIcon = getCachedIcon,
+                                    loadIcon = loadIcon,
+                                    onLaunch = { onLaunchApp(pinned.packageName) },
+                                    onMoveToFolder = { appToMove = pinned },
+                                    onRemoveFromFolder = { onMoveAppToFolder(pinned.packageName, null) },
+                                    onRename = { appToRename = pinned },
+                                    onUnpin = { onUnpinApp(pinned.packageName) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Open folder modal
+    val activeFolder = uiState.openFolderId?.let { id ->
+        uiState.sortedFolders.firstOrNull { it.id == id }
+    }
+    if (activeFolder != null) {
+        FolderContentDialog(
+            folder = activeFolder,
+            appsInFolder = uiState.appsInFolder(activeFolder.id),
+            installedAppsMap = uiState.installedAppsMap,
+            resolveLabel = uiState::resolveLabel,
+            getCachedIcon = getCachedIcon,
+            loadIcon = loadIcon,
+            onDismiss = { onOpenFolder(null) },
+            onAddAppsToFolder = {
+                onRefreshApps()
+                showAppPickerForFolderId = activeFolder.id
+                showAppPicker = true
+            },
+            onRenameFolder = { folderToRename = activeFolder },
+            onDeleteFolder = { folderToDelete = activeFolder },
+            onLaunchApp = onLaunchApp,
+            onMoveApp = { appToMove = it },
+            onRemoveAppFromFolder = { onMoveAppToFolder(it.packageName, null) },
+            onRenameApp = { appToRename = it },
+            onUnpinApp = { onUnpinApp(it.packageName) }
+        )
+    }
+
+    // App picker modal
+    if (showAppPicker) {
+        AppPickerDialog(
+            installedApps = uiState.installedApps,
+            currentlyPinnedPackages = uiState.launcherState.pinnedApps.map { it.packageName }.toSet(),
+            getCachedIcon = getCachedIcon,
+            loadIcon = loadIcon,
+            onDismiss = { showAppPicker = false },
+            onConfirm = { selectedPackages ->
+                onSyncPinnedApps(selectedPackages, showAppPickerForFolderId)
+                showAppPicker = false
+            }
+        )
+    }
+
+    // Settings modal
+    if (showSettingsDialog) {
+        SettingsDialog(
+            settings = settings,
+            installedApps = uiState.installedApps,
+            hasOverlayPermission = uiState.hasOverlayPermission,
+            isAccessibilityEnabled = uiState.isAccessibilityEnabled,
+            isCheckingUpdates = uiState.updateState is UpdateBannerState.Checking,
+            getCachedIcon = getCachedIcon,
+            loadIcon = loadIcon,
+            onUpdateSettings = onUpdateSettings,
+            onPickWallpaper = onPickWallpaper,
+            onClearWallpaper = onClearWallpaper,
+            onCheckForUpdates = onCheckForUpdates,
+            onRefreshPermissions = onRefreshPermissions,
+            onNotifyCopied = { onNotify("ADB-команды скопированы в буфер обмена") },
+            onDismiss = { showSettingsDialog = false }
+        )
+    }
+
+    // Create folder dialog
+    if (showCreateFolderDialog) {
+        TextInputDialog(
+            title = "Новая папка",
+            placeholder = "Например: VR Игры",
+            initialValue = "",
+            confirmLabel = "Создать",
+            onDismiss = { showCreateFolderDialog = false },
+            onConfirm = { name ->
+                onCreateFolder(name)
+                showCreateFolderDialog = false
+            }
+        )
+    }
+
+    // Rename folder dialog
+    folderToRename?.let { folder ->
+        TextInputDialog(
+            title = "Переименовать папку",
+            placeholder = "Название папки",
+            initialValue = folder.name,
+            confirmLabel = "Сохранить",
+            onDismiss = { folderToRename = null },
+            onConfirm = { newName ->
+                onRenameFolder(folder.id, newName)
+                folderToRename = null
+            }
+        )
+    }
+
+    // Delete folder confirmation
+    folderToDelete?.let { folder ->
+        AlertDialog(
+            onDismissRequest = { folderToDelete = null },
+            containerColor = appearance.tonalSurfaceElevated,
+            titleContentColor = PretairColors.TextPrimary,
+            textContentColor = PretairColors.TextSecondary,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text("Удалить папку «${folder.name}»?") },
+            text = {
+                Text("Приложения внутри папки не будут удалены — они вернутся на главный экран.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteFolder(folder.id)
+                        folderToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PretairColors.Danger,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Удалить")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { folderToDelete = null },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Отмена", color = PretairColors.TextSecondary)
+                }
+            }
+        )
+    }
+
+    // Rename pinned app dialog
+    appToRename?.let { pinned ->
+        val defaultLabel = uiState.installedAppsMap[pinned.packageName]?.label ?: pinned.packageName
+        TextInputDialog(
+            title = "Переименовать приложение",
+            placeholder = defaultLabel,
+            initialValue = pinned.customLabel ?: defaultLabel,
+            confirmLabel = "Сохранить",
+            secondaryActionLabel = if (pinned.customLabel != null) "Сбросить" else null,
+            onSecondaryAction = {
+                onRenamePinnedApp(pinned.packageName, null)
+                appToRename = null
+            },
+            onDismiss = { appToRename = null },
+            onConfirm = { newLabel ->
+                val custom = if (newLabel.trim() == defaultLabel) null else newLabel
+                onRenamePinnedApp(pinned.packageName, custom)
+                appToRename = null
+            }
+        )
+    }
+
+    // Move app to folder dialog
+    appToMove?.let { pinned ->
+        MoveToFolderDialog(
+            appLabel = uiState.resolveLabel(pinned),
+            currentFolderId = pinned.folderId,
+            folders = uiState.sortedFolders,
+            onSelectFolder = { targetFolderId ->
+                onMoveAppToFolder(pinned.packageName, targetFolderId)
+                appToMove = null
+            },
+            onDismiss = { appToMove = null }
+        )
+    }
+}
+
+@Composable
+private fun UpdateNotificationBanner(
+    state: UpdateBannerState,
+    onDownload: (UpdateInfo) -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: (UpdateInfo, File) -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val visible = state != UpdateBannerState.Hidden && state != UpdateBannerState.Checking
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(220)),
+        exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(180))
+    ) {
+        val bannerShape = RoundedCornerShape(20.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+                .pretairSurface(
+                    appearance = appearance,
+                    shape = bannerShape,
+                    isHovered = false,
+                    isAccentTinted = true,
+                    useHazeBackdrop = true,
+                    borderWidth = 1.5.dp
+                )
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            when (state) {
+                is UpdateBannerState.Available -> {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(appearance.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = appearance.accentBright,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Доступно обновление Pretair v${state.info.versionName}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PretairColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitle = state.info.releaseNotes
+                            .lineSequence()
+                            .firstOrNull { it.isNotBlank() }
+                            ?.replace(Regex("^[#*-]+\\s*"), "")
+                            ?: "Нажмите «Обновить» для автоматической загрузки и установки APK"
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PretairColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Позже", color = PretairColors.TextSecondary)
+                    }
+
+                    Button(
+                        onClick = { onDownload(state.info) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = appearance.accent,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 18.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Обновить", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
+                is UpdateBannerState.Downloading -> {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(appearance.accentSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            color = appearance.accentBright,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        val progress = state.progress
+                        val sizeText = if (state.totalBytes > 0L) {
+                            "${formatMegabytes(state.downloadedBytes)} / ${formatMegabytes(state.totalBytes)} МБ (${(progress * 100).toInt()}%)"
+                        } else {
+                            "${formatMegabytes(state.downloadedBytes)} МБ"
+                        }
+                        Text(
+                            text = "Загрузка Pretair v${state.info.versionName} · $sizeText",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (progress >= 0f) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                color = appearance.accent,
+                                trackColor = PretairColors.SurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = appearance.accent,
+                                trackColor = PretairColors.SurfaceVariant,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onCancelDownload,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Отмена", color = PretairColors.TextPrimary)
+                    }
+                }
+
+                is UpdateBannerState.ReadyToInstall -> {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(PretairColors.SuccessSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.InstallMobile,
+                            contentDescription = null,
+                            tint = PretairColors.Success,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Обновление v${state.info.versionName} готово к установке",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PretairColors.TextPrimary
+                        )
+                        Text(
+                            text = "Подтвердите установку в системном окне Android",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PretairColors.TextSecondary
+                        )
+                    }
+
+                    TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
+                        Text("Скрыть", color = PretairColors.TextSecondary)
+                    }
+
+                    Button(
+                        onClick = { onInstall(state.info, state.apkFile) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PretairColors.Success,
+                            contentColor = Color(0xFF062318)
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Установить", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                is UpdateBannerState.NeedsInstallPermission -> {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(PretairColors.WarningSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.InstallMobile,
+                            contentDescription = null,
+                            tint = PretairColors.Warning,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Разрешите установку обновлений",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PretairColors.TextPrimary
+                        )
+                        Text(
+                            text = "Включите «Разрешить из этого источника» для Pretair, затем установка продолжится сама",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PretairColors.TextSecondary
+                        )
+                    }
+
+                    Button(
+                        onClick = onOpenInstallPermission,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = PretairColors.Warning,
+                            contentColor = Color(0xFF211600)
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Разрешить", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                is UpdateBannerState.Error -> {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(PretairColors.DangerSoft),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = PretairColors.Danger,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Ошибка обновления",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PretairColors.TextPrimary
+                        )
+                        Text(
+                            text = state.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PretairColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
+                        Text("Скрыть", color = PretairColors.TextSecondary)
+                    }
+
+                    if (state.info != null) {
+                        Button(
+                            onClick = { onDownload(state.info) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = appearance.accent,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Повторить")
+                        }
+                    }
+                }
+
+                else -> Unit
+            }
+        }
+    }
+}
+
+private fun formatMegabytes(bytes: Long): String =
+    String.format(Locale.US, "%.1f", bytes / (1024.0 * 1024.0))
+
+@Composable
+private fun HomeQuickControlBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selectedFilter: HomeQuickFilter,
+    onSelectFilter: (HomeQuickFilter) -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        HomeQuickFilter.entries.forEach { tab ->
+            val selected = selectedFilter == tab
+            val interactionSource = remember { MutableInteractionSource() }
+            val isHovered by interactionSource.collectIsHoveredAsState()
+            val chipShape = RoundedCornerShape(14.dp)
+
+            Box(
+                modifier = Modifier
+                    .height(44.dp)
+                    .pretairSurface(
+                        appearance = appearance,
+                        shape = chipShape,
+                        isHovered = isHovered || selected,
+                        isAccentTinted = selected,
+                        useHazeBackdrop = true,
+                        borderWidth = if (selected) 1.5.dp else 1.dp
+                    )
+                    .hoverable(interactionSource)
+                    .clickable(interactionSource = interactionSource, indication = null) {
+                        onSelectFilter(tab)
+                    }
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = tab.label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (selected) appearance.accentBright else PretairColors.TextPrimary
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.weight(1f))
+
+        // Compact widescreen search pill
+        val searchShape = RoundedCornerShape(14.dp)
+        Row(
+            modifier = Modifier
+                .width(260.dp)
+                .height(44.dp)
+                .pretairSurface(
+                    appearance = appearance,
+                    shape = searchShape,
+                    isHovered = query.isNotEmpty(),
+                    isAccentTinted = false,
+                    useHazeBackdrop = true,
+                    borderWidth = 1.dp
+                )
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = PretairColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Быстрый поиск...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PretairColors.TextMuted
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = PretairColors.TextPrimary),
+                    cursorBrush = SolidColor(appearance.accent),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (query.isNotEmpty()) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Очистить",
+                    tint = PretairColors.TextSecondary,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .clickable { onQueryChange("") }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallpaperBackdropLayer(
+    wallpaperPath: String?,
+    wallpaperDim: Float,
+    modifier: Modifier = Modifier
+) {
+    val appearance = LocalPretairAppearance.current
+    val context = LocalContext.current
+    val imageLoader = remember(context) { WallpaperImageLoaderHolder.get(context) }
+
+    val wallpaperFile = remember(wallpaperPath) {
+        wallpaperPath?.let { File(it) }?.takeIf { it.exists() }
+    }
+
+    Box(
+        modifier = modifier
+            .background(appearance.tonalBackground)
+    ) {
+        if (wallpaperFile != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(wallpaperFile)
+                    .crossfade(true)
+                    .build(),
+                imageLoader = imageLoader,
+                contentDescription = "Обои",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = wallpaperDim.coerceIn(0f, 0.85f)))
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                appearance.accent.copy(alpha = if (appearance.isLiquidGlass) 0.34f else 0.14f),
+                                Color.Transparent
+                            ),
+                            center = Offset(240f, 80f),
+                            radius = 960f
+                        )
+                    )
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF7C3AED).copy(alpha = if (appearance.isLiquidGlass) 0.26f else 0.06f),
+                                Color.Transparent
+                            ),
+                            center = Offset(1120f, 680f),
+                            radius = 840f
+                        )
+                    )
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color(0xFF06B6D4).copy(alpha = if (appearance.isLiquidGlass) 0.18f else 0.0f),
+                                Color.Transparent
+                            ),
+                            center = Offset(680f, 420f),
+                            radius = 650f
+                        )
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopHeaderBar(
+    folderCount: Int,
+    appCount: Int,
+    showPermissionDot: Boolean,
+    onRefresh: () -> Unit,
+    onAddApps: () -> Unit,
+    onCreateFolder: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val headerShape = RoundedCornerShape(24.dp)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 12.dp)
+            .pretairSurface(
+                appearance = appearance,
+                shape = headerShape,
+                isHovered = false,
+                isAccentTinted = false,
+                useHazeBackdrop = true,
+                borderWidth = 1.dp
+            )
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Brand emblem + title
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(appearance.accentBright, appearance.accent)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "P",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = Color.White
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column {
+                Text(
+                    text = "Pretair",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = PretairColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                val subtitle = when {
+                    appCount == 0 && folderCount == 0 -> "Meta Quest Launcher"
+                    folderCount == 0 -> "$appCount прил."
+                    else -> "$folderCount пап. · $appCount прил."
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PretairColors.TextSecondary,
+                    maxLines = 1
+                )
+            }
+        }
+
+        // Live VR headset clock & battery pill
+        QuestStatusPill()
+
+        VrActionPillButton(
+            text = "Добавить",
+            icon = Icons.Rounded.Add,
+            isPrimary = true,
+            onClick = onAddApps
+        )
+
+        VrActionPillButton(
+            text = "Папка",
+            icon = Icons.Rounded.CreateNewFolder,
+            isPrimary = false,
+            onClick = onCreateFolder
+        )
+
+        VrIconPillButton(
+            icon = Icons.Rounded.Refresh,
+            contentDescription = "Обновить список приложений",
+            showBadgeDot = false,
+            onClick = onRefresh
+        )
+
+        VrIconPillButton(
+            icon = Icons.Rounded.Settings,
+            contentDescription = "Настройки",
+            showBadgeDot = showPermissionDot,
+            onClick = onOpenSettings
+        )
+    }
+}
+
+@Composable
+private fun QuestStatusPill() {
+    val context = LocalContext.current
+    val appearance = LocalPretairAppearance.current
+    val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+
+    var timeText by remember { mutableStateOf(timeFormat.format(Date())) }
+    var batteryPct by remember { mutableIntStateOf(-1) }
+    var isCharging by remember { mutableStateOf(false) }
+
+    LaunchedEffect(context) {
+        while (true) {
+            timeText = timeFormat.format(Date())
+            val batteryIntent = runCatching {
+                context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            }.getOrNull()
+            if (batteryIntent != null) {
+                val level = batteryIntent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val scale = batteryIntent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+                if (level >= 0 && scale > 0) {
+                    batteryPct = (level * 100) / scale
+                }
+                val status = batteryIntent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+                isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+                    status == BatteryManager.BATTERY_STATUS_FULL
+            }
+            delay(15_000L)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.08f)
+                else appearance.tonalSurfaceElevated
+            )
+            .border(
+                1.dp,
+                if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.16f)
+                else appearance.tonalBorder,
+                RoundedCornerShape(16.dp)
+            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = timeText,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = PretairColors.TextPrimary
+        )
+
+        if (batteryPct in 0..100) {
+            val batteryColor = when {
+                isCharging -> PretairColors.Success
+                batteryPct <= 20 -> PretairColors.Danger
+                else -> PretairColors.TextSecondary
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = if (isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                    contentDescription = "Заряд батареи",
+                    tint = batteryColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "$batteryPct%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = batteryColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VrActionPillButton(
+    text: String,
+    icon: ImageVector,
+    isPrimary: Boolean,
+    onClick: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            isPrimary && isHovered -> appearance.accentBright
+            isPrimary -> appearance.accent
+            appearance.isLiquidGlass && isHovered -> Color.White.copy(alpha = 0.22f)
+            appearance.isLiquidGlass -> Color.White.copy(alpha = 0.11f)
+            isHovered -> appearance.tonalSurfaceHover
+            else -> appearance.tonalSurfaceElevated
+        },
+        animationSpec = tween(140),
+        label = "pillBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isPrimary -> Color.White.copy(alpha = if (appearance.isLiquidGlass) 0.35f else 0.0f)
+            isHovered -> appearance.accent
+            appearance.isLiquidGlass -> Color.White.copy(alpha = 0.24f)
+            else -> appearance.tonalBorder
+        },
+        animationSpec = tween(140),
+        label = "pillBorder"
+    )
+
+    Row(
+        modifier = Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .border(1.2.dp, borderColor, RoundedCornerShape(16.dp))
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isPrimary) Color.White else PretairColors.TextPrimary,
+            modifier = Modifier.size(20.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = if (isPrimary) Color.White else PretairColors.TextPrimary
+        )
+    }
+}
+
+@Composable
+private fun VrIconPillButton(
+    icon: ImageVector,
+    contentDescription: String,
+    showBadgeDot: Boolean,
+    onClick: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            appearance.isLiquidGlass && isHovered -> Color.White.copy(alpha = 0.22f)
+            appearance.isLiquidGlass -> Color.White.copy(alpha = 0.11f)
+            isHovered -> appearance.tonalSurfaceHover
+            else -> appearance.tonalSurfaceElevated
+        },
+        animationSpec = tween(140),
+        label = "iconBtnBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            isHovered -> appearance.accent
+            appearance.isLiquidGlass -> Color.White.copy(alpha = 0.24f)
+            else -> appearance.tonalBorder
+        },
+        animationSpec = tween(140),
+        label = "iconBtnBorder"
+    )
+
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(bgColor)
+            .border(1.2.dp, borderColor, RoundedCornerShape(16.dp))
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDescription,
+            tint = PretairColors.TextPrimary,
+            modifier = Modifier.size(22.dp)
+        )
+        if (showBadgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp)
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(PretairColors.Warning)
+                    .border(1.5.dp, PretairColors.Surface, CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyLauncherState(
+    onAddApps: () -> Unit,
+    onCreateFolder: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val shape = RoundedCornerShape(28.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.68f)
+                .pretairSurface(
+                    appearance = appearance,
+                    shape = shape,
+                    isHovered = false,
+                    isAccentTinted = false,
+                    useHazeBackdrop = true
+                )
+                .padding(horizontal = 32.dp, vertical = 36.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(68.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(appearance.accentSoft)
+                    .border(1.dp, appearance.accent.copy(alpha = 0.4f), RoundedCornerShape(20.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.RocketLaunch,
+                    contentDescription = null,
+                    tint = appearance.accent,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Text(
+                text = "Добро пожаловать в Pretair",
+                style = MaterialTheme.typography.titleLarge,
+                color = PretairColors.TextPrimary,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Text(
+                text = "Добавьте любимые VR-игры, 2D-приложения и Unknown Sources, а затем сгруппируйте их по папкам для быстрого запуска.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = PretairColors.TextSecondary,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onAddApps,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = appearance.accent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 22.dp, vertical = 14.dp),
+                    modifier = Modifier.height(50.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Добавить приложения", style = MaterialTheme.typography.labelLarge)
+                }
+
+                OutlinedButton(
+                    onClick = onCreateFolder,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+                    modifier = Modifier.height(50.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.CreateNewFolder,
+                        contentDescription = null,
+                        tint = PretairColors.TextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Создать папку", color = PretairColors.TextPrimary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextInputDialog(
+    title: String,
+    placeholder: String,
+    initialValue: String,
+    confirmLabel: String,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    var text by remember(initialValue) { mutableStateOf(initialValue) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appearance.tonalSurfaceElevated,
+        titleContentColor = PretairColors.TextPrimary,
+        shape = RoundedCornerShape(24.dp),
+        title = { Text(title, style = MaterialTheme.typography.titleLarge) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                placeholder = { Text(placeholder, color = PretairColors.TextMuted) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = appearance.accent,
+                    unfocusedBorderColor = appearance.tonalBorder,
+                    focusedTextColor = PretairColors.TextPrimary,
+                    unfocusedTextColor = PretairColors.TextPrimary,
+                    cursorColor = appearance.accent,
+                    focusedContainerColor = appearance.tonalSurface,
+                    unfocusedContainerColor = appearance.tonalSurface
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (text.isNotBlank()) onConfirm(text.trim()) },
+                enabled = text.isNotBlank(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = appearance.accent,
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (secondaryActionLabel != null && onSecondaryAction != null) {
+                    TextButton(
+                        onClick = onSecondaryAction,
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text(secondaryActionLabel, color = PretairColors.Warning)
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text("Отмена", color = PretairColors.TextSecondary)
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun MoveToFolderDialog(
+    appLabel: String,
+    currentFolderId: String?,
+    folders: List<Folder>,
+    onSelectFolder: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appearance.tonalSurfaceElevated,
+        titleContentColor = PretairColors.TextPrimary,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column {
+                Text("Переместить в папку", style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = appLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PretairColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                item(key = "root_home") {
+                    FolderPickRow(
+                        label = "Главный экран (без папки)",
+                        icon = Icons.Rounded.Home,
+                        isSelected = currentFolderId == null,
+                        onClick = { onSelectFolder(null) }
+                    )
+                }
+                items(folders, key = { it.id }) { folder ->
+                    FolderPickRow(
+                        label = folder.name,
+                        icon = Icons.Rounded.Folder,
+                        isSelected = currentFolderId == folder.id,
+                        onClick = { onSelectFolder(folder.id) }
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Закрыть", color = PretairColors.TextSecondary)
+            }
+        }
+    )
+}
+
+@Composable
+private fun FolderPickRow(
+    label: String,
+    icon: ImageVector,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    val bg = when {
+        isSelected -> appearance.accentSoft
+        isHovered -> appearance.tonalSurfaceHover
+        else -> appearance.tonalSurface
+    }
+    val border = when {
+        isSelected || isHovered -> appearance.accent
+        else -> appearance.tonalBorder
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .border(1.dp, border, RoundedCornerShape(14.dp))
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isSelected) appearance.accent else PretairColors.TextSecondary,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = PretairColors.TextPrimary,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Выбрано",
+                tint = appearance.accent,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}

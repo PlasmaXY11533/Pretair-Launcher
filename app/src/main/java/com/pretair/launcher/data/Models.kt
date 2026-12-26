@@ -1,0 +1,52 @@
+package com.pretair.launcher.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class UiStyle {
+    MATERIAL3,
+    LIQUID_GLASS
+}
+
+@Serializable
+data class LauncherState(
+    val folders: List<Folder> = emptyList(),
+    val pinnedApps: List<PinnedApp> = emptyList(),
+    val settings: LauncherSettings = LauncherSettings()
+)
+
+@Serializable
+data class Folder(
+    val id: String,
+    val name: String,
+    val sortOrder: Int
+)
+
+@Serializable
+data class PinnedApp(
+    val packageName: String,
+    val folderId: String? = null,
+    val customLabel: String? = null,
+    val sortOrder: Int
+)
+
+@Serializable
+data class LauncherSettings(
+    val autoLaunchOnBoot: Boolean = true,
+    val autoLaunchOnWake: Boolean = true,
+    val hijackTriggerPackage: String? = null,
+    val uiStyle: UiStyle = UiStyle.MATERIAL3,
+    val accentColorHex: Long = 0xFF4C8DFF,
+    val uiScale: Float = 1.0f,
+    val surfaceOpacity: Float = 0.92f,
+    val glassBlurDp: Float = 22f,
+    val wallpaperPath: String? = null,
+    val wallpaperDim: Float = 0.45f
+)
+
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val isSystemApp: Boolean,
+    val isVrApp: Boolean
+)
