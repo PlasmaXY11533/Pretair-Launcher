@@ -132,6 +132,8 @@ fun AppTile(
     customIconPath: String? = null,
     useBannerCard: Boolean = false,
     isEditMode: Boolean = false,
+    isSelectedForMove: Boolean = false,
+    onSelectForMove: (() -> Unit)? = null,
     onEnterEditMode: (() -> Unit)? = null,
     canMoveLeft: Boolean = false,
     canMoveRight: Boolean = false,
@@ -154,6 +156,7 @@ fun AppTile(
 
     val scale by animateFloatAsState(
         targetValue = when {
+            isSelectedForMove -> 1.03f
             isEditMode -> 0.97f
             isHovered -> 1.035f
             else -> 1f
@@ -162,7 +165,7 @@ fun AppTile(
         label = "appTileScale"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (isEditMode || isHovered || menuExpanded) 2.dp else 1.dp,
+        targetValue = if (isSelectedForMove || isEditMode || isHovered || menuExpanded) 2.dp else 1.dp,
         animationSpec = tween(150),
         label = "appTileBorderWidth"
     )
@@ -191,8 +194,8 @@ fun AppTile(
             .pretairSurface(
                 appearance = appearance,
                 shape = tileShape,
-                isHovered = isEditMode || isHovered || menuExpanded,
-                isAccentTinted = isEditMode,
+                isHovered = isSelectedForMove || isEditMode || isHovered || menuExpanded,
+                isAccentTinted = isSelectedForMove || isEditMode,
                 useHazeBackdrop = useHazeBackdrop,
                 borderWidth = borderWidth
             )
@@ -200,7 +203,13 @@ fun AppTile(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { if (!isEditMode) onLaunch() },
+                onClick = {
+                    if (isEditMode) {
+                        onSelectForMove?.invoke()
+                    } else {
+                        onLaunch()
+                    }
+                },
                 onLongClick = {
                     if (onEnterEditMode != null) {
                         onEnterEditMode()
@@ -549,30 +558,49 @@ fun AppTile(
                     onClick = { onMoveLeft?.invoke() },
                     enabled = canMoveLeft,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(if (canMoveLeft) appearance.accent else Color.White.copy(alpha = 0.12f))
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Сдвинуть влево",
                         tint = if (canMoveLeft) Color.White else PretairColors.TextMuted,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
+                }
+                if (onSelectForMove != null) {
+                    IconButton(
+                        onClick = onSelectForMove,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(
+                                if (isSelectedForMove) PretairColors.Success
+                                else Color.White.copy(alpha = 0.16f)
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                            contentDescription = "В папку",
+                            tint = if (isSelectedForMove) Color(0xFF062318) else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 IconButton(
                     onClick = { onMoveRight?.invoke() },
                     enabled = canMoveRight,
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(if (canMoveRight) appearance.accent else Color.White.copy(alpha = 0.12f))
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                         contentDescription = "Сдвинуть вправо",
                         tint = if (canMoveRight) Color.White else PretairColors.TextMuted,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

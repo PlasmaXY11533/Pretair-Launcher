@@ -173,6 +173,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onOpenFolder = viewModel::openFolder,
         onCreateFolder = viewModel::createFolder,
         onRenameFolder = viewModel::renameFolder,
+        onChangeFolderPreviewSize = viewModel::setFolderPreviewGridSize,
         onDeleteFolder = viewModel::deleteFolder,
         onMoveFolderOrder = viewModel::moveFolderOrder,
         onSyncPinnedApps = viewModel::syncPinnedApps,
@@ -217,6 +218,7 @@ fun HomeScreenContent(
     onOpenFolder: (String?) -> Unit,
     onCreateFolder: (String) -> Unit,
     onRenameFolder: (String, String) -> Unit,
+    onChangeFolderPreviewSize: (String, Int) -> Unit,
     onDeleteFolder: (String) -> Unit,
     onMoveFolderOrder: (String, Int) -> Unit,
     onSyncPinnedApps: (Set<String>, String?) -> Unit,
@@ -257,6 +259,7 @@ fun HomeScreenContent(
     var showWidgetsDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
+    var selectedAppForMovePkg by remember { mutableStateOf<String?>(null) }
 
     var folderToRename by remember { mutableStateOf<Folder?>(null) }
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
@@ -309,9 +312,21 @@ fun HomeScreenContent(
         }
     }
 
-    val filteredRootApps = remember(uiState.rootPinnedApps, uiState.installedAppsMap, homeQuery, quickFilter) {
+    val filteredRootApps = remember(
+        uiState.rootPinnedApps,
+        uiState.launcherState.pinnedApps,
+        uiState.installedAppsMap,
+        homeQuery,
+        quickFilter
+    ) {
         val q = homeQuery.trim().lowercase()
-        uiState.rootPinnedApps.filter { pinned ->
+        // In VR / 2D tabs show ALL matching apps regardless of whether they are inside folders!
+        val sourceList = if (quickFilter == HomeQuickFilter.ALL) {
+            uiState.rootPinnedApps
+        } else {
+            uiState.launcherState.pinnedApps.sortedBy { it.sortOrder }
+        }
+        sourceList.filter { pinned ->
             val isVr = uiState.installedAppsMap[pinned.packageName]?.isVrApp == true
             val matchesFilter = when (quickFilter) {
                 HomeQuickFilter.ALL -> true
@@ -419,13 +434,29 @@ fun HomeScreenContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Режим редактирования: используйте стрелки ◀ ▶ на карточках",
+                            text = if (selectedAppForMovePkg != null) {
+                                "Нажмите на нужную папку, чтобы перенести приложение"
+                            } else {
+                                "Режим редактирования: ◀ ▶ двигают плитки, 📁 или клик переносит в папку"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = PretairColors.TextPrimary,
                             modifier = Modifier.weight(1f)
                         )
+                        if (selectedAppForMovePkg != null) {
+                            TextButton(
+                                onClick = { selectedAppForMovePkg = null },
+                                modifier = Modifier.height(44.dp)
+                            ) {
+                                Text("Отмена", color = PretairColors.TextSecondary)
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
                         Button(
-                            onClick = { isEditMode = false },
+                            onClick = {
+                                selectedAppForMovePkg = null
+                                isEditMode = false
+                            },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = PretairColors.Success,
                                 contentColor = Color(0xFF062318)
@@ -523,10 +554,23 @@ fun HomeScreenContent(
                                     loadIcon = loadIcon,
                                     onOpen = { onOpenFolder(folder.id) },
                                     onRename = { folderToRename = folder },
+                                    onChangePreviewSize = { newSize -> onChangeFolderPreviewSize(folder.id, newSize) },
                                     onDelete = { folderToDelete = folder },
                                     useBannerHeight = settings.useBannerCards,
                                     isEditMode = isEditMode,
-                                    onEnterEditMode = { isEditMode = !isEditMode },
+                                    isDropTargetActive = isEditMode && selectedAppForMovePkg != null,
+                                    onDropSelectedApp = {
+                                        val movingPkg = selectedAppForMovePkg
+                                        if (movingPkg != null) {
+                                            onMoveAppToFolder(movingPkg, folder.id)
+                                            selectedAppForMovePkg = null
+                                            onNotify("Перенесено в папку «${folder.name}»")
+                                        }
+                                    },
+                                    onEnterEditMode = {
+                                        isEditMode = !isEditMode
+                                        if (!isEditMode) selectedAppForMovePkg = null
+                                    },
                                     canMoveLeft = canReorder && index > 0,
                                     canMoveRight = canReorder && index < filteredFolders.lastIndex,
                                     onMoveLeft = { onMoveFolderOrder(folder.id, -1) },
@@ -555,7 +599,18 @@ fun HomeScreenContent(
                                     customIconPath = pinned.customIconPath,
                                     useBannerCard = settings.useBannerCards,
                                     isEditMode = isEditMode,
-                                    onEnterEditMode = { isEditMode = !isEditMode },
+                                    isSelectedForMove = selectedAppForMovePkg == pinned.packageName,
+                                    onSelectForMove = {
+                                        selectedAppForMovePkg = if (selectedAppForMovePkg == pinned.packageName) {
+                                            null
+                                        } else {
+                                            pinned.packageName
+                                        }
+                                    },
+                                    onEnterEditMode = {
+                                        isEditMode = !isEditMode
+                                        if (!isEditMode) selectedAppForMovePkg = null
+                                    },
                                     canMoveLeft = canReorder && index > 0,
                                     canMoveRight = canReorder && index < filteredRootApps.lastIndex,
                                     onMoveLeft = { onMovePinnedAppOrder(pinned.packageName, -1) },
@@ -596,6 +651,7 @@ fun HomeScreenContent(
                 showAppPicker = true
             },
             onRenameFolder = { folderToRename = activeFolder },
+            onChangePreviewSize = { newSize -> onChangeFolderPreviewSize(activeFolder.id, newSize) },
             onDeleteFolder = { folderToDelete = activeFolder },
             onLaunchApp = onLaunchApp,
             onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,

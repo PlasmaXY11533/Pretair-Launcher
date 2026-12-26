@@ -79,6 +79,16 @@ class LauncherRepository(context: Context) {
         )
     }
 
+    suspend fun setFolderPreviewGridSize(folderId: String, gridSize: Int): LauncherState =
+        updateState { state ->
+            val clamped = gridSize.coerceIn(2, 4)
+            state.copy(
+                folders = state.folders.map { folder ->
+                    if (folder.id == folderId) folder.copy(previewGridSize = clamped) else folder
+                }
+            )
+        }
+
     suspend fun deleteFolder(folderId: String): LauncherState = updateState { state ->
         val remainingFolders = state.folders
             .filterNot { it.id == folderId }

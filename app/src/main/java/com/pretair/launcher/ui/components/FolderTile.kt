@@ -1,5 +1,6 @@
 package com.pretair.launcher.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,18 +28,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -88,8 +92,11 @@ fun FolderTile(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    onChangePreviewSize: (Int) -> Unit = {},
     useBannerHeight: Boolean = false,
     isEditMode: Boolean = false,
+    isDropTargetActive: Boolean = false,
+    onDropSelectedApp: (() -> Unit)? = null,
     onEnterEditMode: (() -> Unit)? = null,
     canMoveLeft: Boolean = false,
     canMoveRight: Boolean = false,
@@ -100,13 +107,17 @@ fun FolderTile(
     val appearance = LocalPretairAppearance.current
     val uiScale = appearance.uiScale
     val iconScale = appearance.iconScale
+    val gridSize = folder.previewGridSize.coerceIn(2, 4)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
 
+    val highlightDrop = isDropTargetActive && isHovered
     val scale by animateFloatAsState(
         targetValue = when {
+            highlightDrop -> 1.07f
+            isDropTargetActive -> 1.02f
             isEditMode -> 0.97f
             isHovered -> 1.035f
             else -> 1f
@@ -115,7 +126,7 @@ fun FolderTile(
         label = "folderTileScale"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (isEditMode || isHovered || menuExpanded) 2.dp else 1.dp,
+        targetValue = if (highlightDrop || isDropTargetActive || isEditMode || isHovered || menuExpanded) 2.dp else 1.dp,
         animationSpec = tween(150),
         label = "folderTileBorderWidth"
     )
@@ -127,9 +138,31 @@ fun FolderTile(
     } else {
         ((174f + maxTileHeightBonus) * uiScale).dp
     }
-    val previewBoxSize = (70f * iconScale).coerceIn(52f, 94f).times(uiScale).dp
-    val miniSlotSize = ((previewBoxSize - (16f * uiScale).dp) / 2f).coerceAtLeast(18.dp)
-    val previewApps = remember(appsInFolder) { appsInFolder.take(4) }
+    val previewBoxSize = (74f * iconScale).coerceIn(58f, 98f).times(uiScale).dp
+    val innerPadding = when (gridSize) {
+        2 -> 6.dp
+        3 -> 5.dp
+        else -> 4.dp
+    }
+    val gap = when (gridSize) {
+        2 -> 4.dp
+        3 -> 3.dp
+        else -> 2.dp
+    }
+    val miniSlotSize = ((previewBoxSize - innerPadding * 2 - gap * (gridSize - 1)) / gridSize)
+        .coerceAtLeast(10.dp)
+    val slotCorner = when (gridSize) {
+        2 -> 7.dp
+        3 -> 5.dp
+        else -> 3.dp
+    }
+    val previewApps = remember(appsInFolder, gridSize) { appsInFolder.take(gridSize * gridSize) }
+
+    val dropBorderColor by animateColorAsState(
+        targetValue = if (highlightDrop) PretairColors.Success else appearance.accent,
+        animationSpec = tween(140),
+        label = "dropBorder"
+    )
 
     Box(
         modifier = modifier
@@ -142,16 +175,32 @@ fun FolderTile(
             .pretairSurface(
                 appearance = appearance,
                 shape = tileShape,
-                isHovered = isEditMode || isHovered || menuExpanded,
+                isHovered = isDropTargetActive || isEditMode || isHovered || menuExpanded,
                 isAccentTinted = true,
                 useHazeBackdrop = true,
                 borderWidth = borderWidth
+            )
+            .then(
+                if (isDropTargetActive) {
+                    Modifier.border(
+                        width = if (highlightDrop) 2.5.dp else 1.5.dp,
+                        color = dropBorderColor,
+                        shape = tileShape
+                    )
+                } else {
+                    Modifier
+                }
             )
             .hoverable(interactionSource = interactionSource)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = { if (!isEditMode) onOpen() },
+                onClick = {
+                    when {
+                        isDropTargetActive && onDropSelectedApp != null -> onDropSelectedApp()
+                        !isEditMode -> onOpen()
+                    }
+                },
                 onLongClick = {
                     if (onEnterEditMode != null) onEnterEditMode()
                     else menuExpanded = true
@@ -164,14 +213,22 @@ fun FolderTile(
                 .align(Alignment.TopStart)
                 .padding(12.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(appearance.accentSoft)
-                .border(1.dp, appearance.accent.copy(alpha = 0.4f), RoundedCornerShape(8.dp))
+                .background(
+                    if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.14f)
+                    else appearance.accentSoft
+                )
+                .border(
+                    1.dp,
+                    if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.30f)
+                    else appearance.accent.copy(alpha = 0.4f),
+                    RoundedCornerShape(8.dp)
+                )
                 .padding(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 text = appsInFolder.size.toString(),
                 style = MaterialTheme.typography.labelSmall,
-                color = appearance.accentBright
+                color = if (appearance.isLiquidGlass) Color.White else appearance.accentBright
             )
         }
 
@@ -188,7 +245,7 @@ fun FolderTile(
                     .padding(4.dp)
                     .clip(CircleShape)
                     .background(
-                        if (menuBtnHovered || menuExpanded) Color.White.copy(alpha = 0.12f)
+                        if (menuBtnHovered || menuExpanded) Color.White.copy(alpha = 0.14f)
                         else Color.Transparent
                     )
             ) {
@@ -198,7 +255,7 @@ fun FolderTile(
                     tint = if (isHovered || menuBtnHovered || menuExpanded) {
                         PretairColors.TextPrimary
                     } else {
-                        PretairColors.TextSecondary.copy(alpha = 0.7f)
+                        PretairColors.TextSecondary.copy(alpha = 0.72f)
                     },
                     modifier = Modifier.size(20.dp)
                 )
@@ -209,6 +266,29 @@ fun FolderTile(
                 onDismissRequest = { menuExpanded = false },
                 containerColor = appearance.tonalSurfaceElevated
             ) {
+                listOf(2, 3, 4).forEach { sizeOption ->
+                    val selected = gridSize == sizeOption
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Превью: ${sizeOption}×${sizeOption}",
+                                color = if (selected) appearance.accentBright else PretairColors.TextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                if (selected) Icons.Rounded.Check else Icons.Rounded.GridView,
+                                contentDescription = null,
+                                tint = if (selected) appearance.accent else PretairColors.TextSecondary
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onChangePreviewSize(sizeOption)
+                        }
+                    )
+                }
+                HorizontalDivider(color = PretairColors.BorderSubtle)
                 if (canMoveLeft && onMoveLeft != null) {
                     DropdownMenuItem(
                         text = { Text("Сдвинуть влево", color = PretairColors.TextPrimary) },
@@ -273,43 +353,74 @@ fun FolderTile(
         ) {
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 2x2 mini icon preview box
+            // Liquid Glass / Material 3 preview container (2x2 / 3x3 / 4x4)
+            val boxShape = RoundedCornerShape((20f * uiScale).dp)
             Box(
                 modifier = Modifier
                     .size(previewBoxSize)
-                    .clip(RoundedCornerShape((18f * uiScale).dp))
-                    .background(
-                        if (appearance.isLiquidGlass) Color.Black.copy(alpha = 0.25f)
-                        else appearance.tonalSurfaceElevated
+                    .clip(boxShape)
+                    .then(
+                        if (appearance.isLiquidGlass) {
+                            Modifier
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.22f),
+                                            appearance.accent.copy(alpha = 0.14f),
+                                            Color.Black.copy(alpha = 0.22f)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 1.4.dp,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            Color.White.copy(alpha = 0.55f),
+                                            Color.White.copy(alpha = 0.10f),
+                                            appearance.accentBright.copy(alpha = 0.45f)
+                                        )
+                                    ),
+                                    shape = boxShape
+                                )
+                        } else {
+                            Modifier
+                                .background(appearance.tonalSurfaceElevated)
+                                .border(
+                                    width = 1.dp,
+                                    color = appearance.accent.copy(alpha = 0.35f),
+                                    shape = boxShape
+                                )
+                        }
                     )
-                    .border(
-                        width = 1.dp,
-                        color = if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.22f)
-                        else appearance.accent.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape((18f * uiScale).dp)
-                    )
-                    .padding((6f * uiScale).dp),
+                    .padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
                 if (previewApps.isEmpty()) {
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
-                        tint = appearance.accent,
-                        modifier = Modifier.size((32f * uiScale).dp)
+                        tint = if (appearance.isLiquidGlass) Color.White.copy(alpha = 0.9f) else appearance.accent,
+                        modifier = Modifier.size((34f * uiScale).dp)
                     )
                 } else {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(gap),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            MiniPreviewSlot(previewApps.getOrNull(0), miniSlotSize, resolveLabel, getCachedIcon, loadIcon)
-                            MiniPreviewSlot(previewApps.getOrNull(1), miniSlotSize, resolveLabel, getCachedIcon, loadIcon)
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            MiniPreviewSlot(previewApps.getOrNull(2), miniSlotSize, resolveLabel, getCachedIcon, loadIcon)
-                            MiniPreviewSlot(previewApps.getOrNull(3), miniSlotSize, resolveLabel, getCachedIcon, loadIcon)
+                        for (row in 0 until gridSize) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                                for (col in 0 until gridSize) {
+                                    val idx = row * gridSize + col
+                                    MiniPreviewSlot(
+                                        app = previewApps.getOrNull(idx),
+                                        slotSize = miniSlotSize,
+                                        cornerRadius = slotCorner,
+                                        resolveLabel = resolveLabel,
+                                        getCachedIcon = getCachedIcon,
+                                        loadIcon = loadIcon
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -329,7 +440,37 @@ fun FolderTile(
             )
         }
 
-        if (isEditMode && (onMoveLeft != null || onMoveRight != null)) {
+        // Drop target overlay when moving an app into a folder in edit mode
+        if (isDropTargetActive) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(
+                        if (highlightDrop) PretairColors.Success.copy(alpha = 0.90f)
+                        else appearance.accent.copy(alpha = 0.78f)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.DriveFileMove,
+                        contentDescription = null,
+                        tint = if (highlightDrop) Color(0xFF062318) else Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = if (highlightDrop) "Перенести сюда" else "В эту папку",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (highlightDrop) Color(0xFF062318) else Color.White
+                    )
+                }
+            }
+        } else if (isEditMode && (onMoveLeft != null || onMoveRight != null)) {
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -378,6 +519,7 @@ fun FolderTile(
 private fun MiniPreviewSlot(
     app: PinnedApp?,
     slotSize: Dp,
+    cornerRadius: Dp,
     resolveLabel: (PinnedApp) -> String,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?
@@ -386,8 +528,8 @@ private fun MiniPreviewSlot(
         Box(
             modifier = Modifier
                 .size(slotSize)
-                .clip(RoundedCornerShape(7.dp))
-                .background(Color.White.copy(alpha = 0.07f))
+                .clip(RoundedCornerShape(cornerRadius))
+                .background(Color.White.copy(alpha = 0.08f))
         )
     } else {
         AppIconImage(
@@ -396,7 +538,7 @@ private fun MiniPreviewSlot(
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             size = slotSize,
-            cornerRadius = 7.dp
+            cornerRadius = cornerRadius
         )
     }
 }
@@ -413,6 +555,7 @@ fun FolderContentDialog(
     onDismiss: () -> Unit,
     onAddAppsToFolder: () -> Unit,
     onRenameFolder: () -> Unit,
+    onChangePreviewSize: (Int) -> Unit = {},
     onDeleteFolder: () -> Unit,
     onLaunchApp: (String) -> Unit,
     onOpenMetaStoreUpdate: (String) -> Unit,
@@ -491,7 +634,7 @@ fun FolderContentDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${appsInFolder.size} прил.",
+                            text = "${appsInFolder.size} прил. · Превью ${folder.previewGridSize}×${folder.previewGridSize}",
                             style = MaterialTheme.typography.labelMedium,
                             color = PretairColors.TextSecondary
                         )
@@ -554,6 +697,29 @@ fun FolderContentDialog(
                             onDismissRequest = { folderMenuExpanded = false },
                             containerColor = appearance.tonalSurfaceElevated
                         ) {
+                            listOf(2, 3, 4).forEach { sizeOption ->
+                                val selected = folder.previewGridSize == sizeOption
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "Превью: ${sizeOption}×${sizeOption}",
+                                            color = if (selected) appearance.accentBright else PretairColors.TextPrimary
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (selected) Icons.Rounded.Check else Icons.Rounded.GridView,
+                                            contentDescription = null,
+                                            tint = if (selected) appearance.accent else PretairColors.TextSecondary
+                                        )
+                                    },
+                                    onClick = {
+                                        folderMenuExpanded = false
+                                        onChangePreviewSize(sizeOption)
+                                    }
+                                )
+                            }
+                            HorizontalDivider(color = PretairColors.BorderSubtle)
                             DropdownMenuItem(
                                 text = { Text("Переименовать папку", color = PretairColors.TextPrimary) },
                                 leadingIcon = {

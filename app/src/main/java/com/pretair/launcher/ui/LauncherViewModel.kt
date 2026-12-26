@@ -469,6 +469,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setFolderPreviewGridSize(folderId: String, gridSize: Int) {
+        viewModelScope.launch {
+            val updated = repository.setFolderPreviewGridSize(folderId, gridSize)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
     fun deleteFolder(folderId: String) {
         viewModelScope.launch {
             val updated = repository.deleteFolder(folderId)

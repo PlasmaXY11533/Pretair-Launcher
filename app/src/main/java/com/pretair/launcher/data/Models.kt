@@ -20,7 +20,8 @@ data class LauncherState(
 data class Folder(
     val id: String,
     val name: String,
-    val sortOrder: Int
+    val sortOrder: Int,
+    val previewGridSize: Int = 2
 )
 
 @Serializable

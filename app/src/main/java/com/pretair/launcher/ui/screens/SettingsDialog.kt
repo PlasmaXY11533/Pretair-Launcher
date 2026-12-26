@@ -85,13 +85,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -108,14 +109,48 @@ import com.pretair.launcher.ui.theme.PretairColors
 import java.io.File
 import kotlin.math.roundToInt
 
-private val ADB_CHEATSHEET = """
-adb install -r Pretair-Launcher-v${BuildConfig.VERSION_NAME}.apk
-adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
-adb shell appops set com.pretair.launcher ACCESS_RESTRICTED_SETTINGS allow
-adb shell pm grant com.pretair.launcher android.permission.WRITE_SECURE_SETTINGS
-adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
-adb shell settings put secure accessibility_enabled 1
-""".trimIndent()
+private const val GITHUB_REPO_URL = "https://github.com/PlasmaXY11533/Pretair-Launcher"
+private const val GITHUB_ADB_GUIDE_URL = "https://github.com/PlasmaXY11533/Pretair-Launcher#включение-автозапуска-по-желанию"
+
+private val GitHubLogoIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "GitHubLogo",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 2f)
+            curveTo(6.477f, 2f, 2f, 6.484f, 2f, 12.017f)
+            curveTo(2f, 16.442f, 4.865f, 20.197f, 8.839f, 21.52f)
+            curveTo(9.339f, 21.611f, 9.521f, 21.304f, 9.521f, 21.038f)
+            curveTo(9.521f, 20.801f, 9.512f, 20.173f, 9.508f, 19.34f)
+            curveTo(6.726f, 19.946f, 6.139f, 17.997f, 6.139f, 17.997f)
+            curveTo(5.684f, 16.842f, 5.029f, 16.535f, 5.029f, 16.535f)
+            curveTo(4.121f, 15.915f, 5.098f, 15.927f, 5.098f, 15.927f)
+            curveTo(6.101f, 15.998f, 6.629f, 16.957f, 6.629f, 16.957f)
+            curveTo(7.521f, 18.485f, 8.97f, 18.044f, 9.54f, 17.788f)
+            curveTo(9.631f, 17.142f, 9.889f, 16.701f, 10.175f, 16.451f)
+            curveTo(7.954f, 16.198f, 5.62f, 15.34f, 5.62f, 11.509f)
+            curveTo(5.62f, 10.417f, 6.01f, 9.524f, 6.649f, 8.826f)
+            curveTo(6.546f, 8.573f, 6.203f, 7.557f, 6.747f, 6.181f)
+            curveTo(6.747f, 6.181f, 7.586f, 5.912f, 9.497f, 7.206f)
+            curveTo(10.295f, 6.984f, 11.15f, 6.873f, 12f, 6.869f)
+            curveTo(12.85f, 6.873f, 13.705f, 6.984f, 14.505f, 7.206f)
+            curveTo(16.414f, 5.912f, 17.251f, 6.181f, 17.251f, 6.181f)
+            curveTo(17.797f, 7.557f, 17.454f, 8.573f, 17.351f, 8.826f)
+            curveTo(17.991f, 9.524f, 18.379f, 10.417f, 18.379f, 11.509f)
+            curveTo(18.379f, 15.35f, 16.041f, 16.195f, 13.813f, 16.442f)
+            curveTo(14.172f, 16.752f, 14.491f, 17.362f, 14.491f, 18.297f)
+            curveTo(14.491f, 19.635f, 14.479f, 20.715f, 14.479f, 21.038f)
+            curveTo(14.479f, 21.306f, 14.659f, 21.616f, 15.168f, 21.519f)
+            curveTo(19.139f, 20.193f, 22f, 16.44f, 22f, 12.017f)
+            curveTo(22f, 6.484f, 17.522f, 2f, 12f, 2f)
+            close()
+        }
+    }.build()
+}
 
 @Composable
 fun SettingsDialog(
@@ -148,7 +183,6 @@ fun SettingsDialog(
 ) {
     val appearance = LocalPretairAppearance.current
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
     var showTriggerPicker by remember { mutableStateOf(false) }
     val dialogSnackbarHostState = remember { SnackbarHostState() }
     val isCheckingUpdates = updateState is UpdateBannerState.Checking
@@ -703,8 +737,48 @@ fun SettingsDialog(
                             title = "WRITE_SECURE_SETTINGS (Автовосстановление)",
                             description = "Позволяет лаунчеру самому включать отслеживание пробуждения, если Horizon OS его сбросит",
                             isGranted = hasWriteSecureSettings,
+                            showActionWhenDenied = false,
                             onOpenSettings = {}
                         )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(appearance.accentSoft)
+                                .border(1.dp, appearance.accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_ADB_GUIDE_URL))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = GitHubLogoIcon,
+                                contentDescription = null,
+                                tint = appearance.accentBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Все нужные ADB-команды и инструкция находятся на GitHub",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                color = PretairColors.TextPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = "Открыть GitHub",
+                                tint = appearance.accentBright,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
 
                     // Section 4: Advanced / Special Extensions
@@ -849,7 +923,30 @@ fun SettingsDialog(
                     // Section 5: Updates & About
                     SettingsSectionCard(
                         title = "Обновления (GitHub Releases)",
-                        icon = Icons.Rounded.SystemUpdate
+                        icon = Icons.Rounded.SystemUpdate,
+                        headerAction = {
+                            IconButton(
+                                onClick = {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(GITHUB_REPO_URL))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(appearance.accentSoft)
+                                    .border(1.dp, appearance.accent.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                            ) {
+                                Icon(
+                                    imageVector = GitHubLogoIcon,
+                                    contentDescription = "Открыть репозиторий на GitHub",
+                                    tint = appearance.accentBright,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -888,54 +985,6 @@ fun SettingsDialog(
                                 }
                                 Text(if (isCheckingUpdates) "Проверка..." else "Проверить обновления")
                             }
-                        }
-                    }
-
-                    // Section 5: ADB Cheatsheet
-                    SettingsSectionCard(
-                        title = "Шпаргалка ADB (PowerShell)",
-                        icon = Icons.Rounded.Terminal,
-                        headerAction = {
-                            Button(
-                                onClick = {
-                                    clipboardManager.setText(AnnotatedString(ADB_CHEATSHEET))
-                                    onNotifyCopied()
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = appearance.tonalSurfaceHover,
-                                    contentColor = PretairColors.TextPrimary
-                                ),
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 14.dp),
-                                modifier = Modifier.height(42.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.ContentCopy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Копировать", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(PretairColors.BackgroundDeep)
-                                .border(1.dp, PretairColors.BorderSubtle, RoundedCornerShape(14.dp))
-                                .padding(16.dp)
-                        ) {
-                            Text(
-                                text = ADB_CHEATSHEET,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 13.sp,
-                                    lineHeight = 20.sp
-                                ),
-                                color = appearance.accentBright
-                            )
                         }
                     }
                 }
@@ -1237,6 +1286,7 @@ private fun PermissionStatusRow(
     title: String,
     description: String,
     isGranted: Boolean,
+    showActionWhenDenied: Boolean = true,
     onOpenSettings: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
@@ -1277,7 +1327,7 @@ private fun PermissionStatusRow(
                 color = if (isGranted) PretairColors.Success else PretairColors.Warning
             )
         }
-        if (!isGranted) {
+        if (!isGranted && showActionWhenDenied) {
             Spacer(modifier = Modifier.width(8.dp))
             IconButton(
                 onClick = onOpenSettings,
