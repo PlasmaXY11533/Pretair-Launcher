@@ -175,6 +175,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     glassBlurDp = defaults.glassBlurDp,
                     wallpaperPath = null,
                     wallpaperDim = defaults.wallpaperDim,
+                    iconScale = defaults.iconScale,
                     useBannerCards = defaults.useBannerCards
                 )
             }
@@ -261,6 +262,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         ) {
             installDownloadedUpdate(currentUpdate.info, currentUpdate.apkFile)
         }
+        // Re-scan installed versions so Meta Store update badges disappear automatically after an app updates
+        refreshInstalledApps(recheckStore = false)
     }
 
     fun checkForUpdates(silent: Boolean = false) {
@@ -381,17 +384,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { it.copy(updateState = UpdateBannerState.Hidden) }
     }
 
-    fun refreshInstalledApps() {
+    fun refreshInstalledApps(recheckStore: Boolean = true) {
         viewModelScope.launch {
             val installed = scanner.scanInstalledApps()
             val installedMap = installed.associateBy { app -> app.packageName }
-            _uiState.update {
-                it.copy(
+            _uiState.update { state ->
+                // Immediately remove any Meta Store update badge if installed versionCode caught up!
+                val prunedUpdates = state.metaStoreUpdates.filter { (pkg, update) ->
+                    val currentVer = installedMap[pkg]?.versionCode ?: 0L
+                    currentVer < update.latestVersionCode
+                }
+                state.copy(
                     installedApps = installed,
-                    installedAppsMap = installedMap
+                    installedAppsMap = installedMap,
+                    metaStoreUpdates = prunedUpdates
                 )
             }
-            refreshMetaStoreUpdatesInternal(installedMap)
+            if (recheckStore) {
+                refreshMetaStoreUpdatesInternal(installedMap)
+            }
         }
     }
 
@@ -473,7 +484,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun syncPinnedApps(selectedPackages: Set<String>, defaultFolderId: String? = null) {
         viewModelScope.launch {
-            val updated = repository.syncPinnedApps(selectedPackages, defaultFolderId)
+            val updated = if (defaultFolderId != null) {
+                repository.syncFolderApps(defaultFolderId, selectedPackages)
+            } else {
+                repository.syncPinnedApps(selectedPackages, null)
+            }
             _uiState.update { it.copy(launcherState = updated) }
             refreshMetaStoreUpdatesInternal(_uiState.value.installedAppsMap)
         }

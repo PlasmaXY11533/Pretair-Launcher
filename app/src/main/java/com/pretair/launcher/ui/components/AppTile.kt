@@ -131,6 +131,8 @@ fun AppTile(
     onUnpin: () -> Unit,
     customIconPath: String? = null,
     useBannerCard: Boolean = false,
+    isEditMode: Boolean = false,
+    onEnterEditMode: (() -> Unit)? = null,
     canMoveLeft: Boolean = false,
     canMoveRight: Boolean = false,
     onMoveLeft: (() -> Unit)? = null,
@@ -144,26 +146,36 @@ fun AppTile(
 ) {
     val appearance = LocalPretairAppearance.current
     val uiScale = appearance.uiScale
+    val iconScale = appearance.iconScale
 
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
 
     val scale by animateFloatAsState(
-        targetValue = if (isHovered) 1.035f else 1f,
+        targetValue = when {
+            isEditMode -> 0.97f
+            isHovered -> 1.035f
+            else -> 1f
+        },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "appTileScale"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (isHovered || menuExpanded) 2.dp else 1.dp,
+        targetValue = if (isEditMode || isHovered || menuExpanded) 2.dp else 1.dp,
         animationSpec = tween(150),
         label = "appTileBorderWidth"
     )
 
     val tileShape = RoundedCornerShape((22f * uiScale).dp)
-    val tileHeight = if (useBannerCard) (148f * uiScale).dp else (166f * uiScale).dp
-    val iconSize = (68f * uiScale).dp
-    val iconCorner = (18f * uiScale).dp
+    val maxTileHeightBonus = ((iconScale - 1.0f).coerceAtLeast(0f) * 32f)
+    val tileHeight = if (useBannerCard) {
+        (148f * uiScale).dp
+    } else {
+        ((174f + maxTileHeightBonus) * uiScale).dp
+    }
+    val iconSize = (70f * iconScale).coerceIn(52f, 94f).times(uiScale).dp
+    val iconCorner = (iconSize * 0.25f).coerceIn(12.dp, 24.dp)
     val customIconFile = remember(customIconPath) {
         customIconPath?.let { File(it) }?.takeIf { it.exists() }
     }
@@ -179,8 +191,8 @@ fun AppTile(
             .pretairSurface(
                 appearance = appearance,
                 shape = tileShape,
-                isHovered = isHovered || menuExpanded,
-                isAccentTinted = false,
+                isHovered = isEditMode || isHovered || menuExpanded,
+                isAccentTinted = isEditMode,
                 useHazeBackdrop = useHazeBackdrop,
                 borderWidth = borderWidth
             )
@@ -188,8 +200,14 @@ fun AppTile(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onLaunch,
-                onLongClick = { menuExpanded = true }
+                onClick = { if (!isEditMode) onLaunch() },
+                onLongClick = {
+                    if (onEnterEditMode != null) {
+                        onEnterEditMode()
+                    } else {
+                        menuExpanded = true
+                    }
+                }
             )
     ) {
         if (useBannerCard) {
@@ -514,6 +532,49 @@ fun AppTile(
                         onUnpin()
                     }
                 )
+            }
+        }
+
+        if (isEditMode && (onMoveLeft != null || onMoveRight != null)) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { onMoveLeft?.invoke() },
+                    enabled = canMoveLeft,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (canMoveLeft) appearance.accent else Color.White.copy(alpha = 0.12f))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Сдвинуть влево",
+                        tint = if (canMoveLeft) Color.White else PretairColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { onMoveRight?.invoke() },
+                    enabled = canMoveRight,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (canMoveRight) appearance.accent else Color.White.copy(alpha = 0.12f))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "Сдвинуть вправо",
+                        tint = if (canMoveRight) Color.White else PretairColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }

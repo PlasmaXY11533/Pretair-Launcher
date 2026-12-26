@@ -89,6 +89,8 @@ fun FolderTile(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     useBannerHeight: Boolean = false,
+    isEditMode: Boolean = false,
+    onEnterEditMode: (() -> Unit)? = null,
     canMoveLeft: Boolean = false,
     canMoveRight: Boolean = false,
     onMoveLeft: (() -> Unit)? = null,
@@ -97,26 +99,36 @@ fun FolderTile(
 ) {
     val appearance = LocalPretairAppearance.current
     val uiScale = appearance.uiScale
+    val iconScale = appearance.iconScale
 
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     var menuExpanded by remember { mutableStateOf(false) }
 
     val scale by animateFloatAsState(
-        targetValue = if (isHovered) 1.035f else 1f,
+        targetValue = when {
+            isEditMode -> 0.97f
+            isHovered -> 1.035f
+            else -> 1f
+        },
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "folderTileScale"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (isHovered || menuExpanded) 2.dp else 1.dp,
+        targetValue = if (isEditMode || isHovered || menuExpanded) 2.dp else 1.dp,
         animationSpec = tween(150),
         label = "folderTileBorderWidth"
     )
 
     val tileShape = RoundedCornerShape((22f * uiScale).dp)
-    val tileHeight = if (useBannerHeight) (148f * uiScale).dp else (166f * uiScale).dp
-    val previewBoxSize = (68f * uiScale).dp
-    val miniSlotSize = (24f * uiScale).dp
+    val maxTileHeightBonus = ((iconScale - 1.0f).coerceAtLeast(0f) * 32f)
+    val tileHeight = if (useBannerHeight) {
+        (148f * uiScale).dp
+    } else {
+        ((174f + maxTileHeightBonus) * uiScale).dp
+    }
+    val previewBoxSize = (70f * iconScale).coerceIn(52f, 94f).times(uiScale).dp
+    val miniSlotSize = ((previewBoxSize - (16f * uiScale).dp) / 2f).coerceAtLeast(18.dp)
     val previewApps = remember(appsInFolder) { appsInFolder.take(4) }
 
     Box(
@@ -130,7 +142,7 @@ fun FolderTile(
             .pretairSurface(
                 appearance = appearance,
                 shape = tileShape,
-                isHovered = isHovered || menuExpanded,
+                isHovered = isEditMode || isHovered || menuExpanded,
                 isAccentTinted = true,
                 useHazeBackdrop = true,
                 borderWidth = borderWidth
@@ -139,8 +151,11 @@ fun FolderTile(
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onOpen,
-                onLongClick = { menuExpanded = true }
+                onClick = { if (!isEditMode) onOpen() },
+                onLongClick = {
+                    if (onEnterEditMode != null) onEnterEditMode()
+                    else menuExpanded = true
+                }
             )
     ) {
         // Count badge
@@ -313,6 +328,49 @@ fun FolderTile(
                 textAlign = TextAlign.Center
             )
         }
+
+        if (isEditMode && (onMoveLeft != null || onMoveRight != null)) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = { onMoveLeft?.invoke() },
+                    enabled = canMoveLeft,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (canMoveLeft) appearance.accent else Color.White.copy(alpha = 0.12f))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Сдвинуть влево",
+                        tint = if (canMoveLeft) Color.White else PretairColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(
+                    onClick = { onMoveRight?.invoke() },
+                    enabled = canMoveRight,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (canMoveRight) appearance.accent else Color.White.copy(alpha = 0.12f))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "Сдвинуть вправо",
+                        tint = if (canMoveRight) Color.White else PretairColors.TextMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -368,6 +426,7 @@ fun FolderContentDialog(
     onResetAppCustomIcon: (PinnedApp) -> Unit = {}
 ) {
     val appearance = LocalPretairAppearance.current
+    var isEditMode by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -438,23 +497,38 @@ fun FolderContentDialog(
                         )
                     }
 
-                    Button(
-                        onClick = onAddAppsToFolder,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = appearance.accent,
-                            contentColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Добавить", style = MaterialTheme.typography.labelLarge)
+                    if (isEditMode) {
+                        Button(
+                            onClick = { isEditMode = false },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PretairColors.Success,
+                                contentColor = Color(0xFF062318)
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Готово", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                        }
+                    } else {
+                        Button(
+                            onClick = onAddAppsToFolder,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = appearance.accent,
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Добавить", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
@@ -561,6 +635,8 @@ fun FolderContentDialog(
                                 onUnpin = { onUnpinApp(pinned) },
                                 customIconPath = pinned.customIconPath,
                                 useBannerCard = useBannerCards,
+                                isEditMode = isEditMode,
+                                onEnterEditMode = { isEditMode = !isEditMode },
                                 canMoveLeft = index > 0,
                                 canMoveRight = index < appsInFolder.lastIndex,
                                 onMoveLeft = { onMoveAppOrder(pinned.packageName, -1) },

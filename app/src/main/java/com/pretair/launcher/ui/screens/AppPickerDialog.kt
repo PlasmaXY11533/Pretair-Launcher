@@ -75,6 +75,7 @@ fun AppPickerDialog(
     installedApps: List<InstalledApp>,
     currentlyPinnedPackages: Set<String>,
     showSystemProcesses: Boolean,
+    targetFolderName: String? = null,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onDismiss: () -> Unit,
@@ -148,12 +149,16 @@ fun AppPickerDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Добавить приложения",
+                            text = if (targetFolderName != null) "Приложения для папки «$targetFolderName»" else "Добавить приложения",
                             style = MaterialTheme.typography.titleLarge,
                             color = PretairColors.TextPrimary
                         )
                         Text(
-                            text = "Отметьте игры и приложения для главного экрана",
+                            text = if (targetFolderName != null) {
+                                "Можно выбрать любые игры — даже те, что уже на главном экране"
+                            } else {
+                                "Отметьте игры и приложения для главного экрана"
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = PretairColors.TextSecondary
                         )

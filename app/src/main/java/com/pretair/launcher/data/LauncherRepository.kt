@@ -118,6 +118,39 @@ class LauncherRepository(context: Context) {
         state.copy(pinnedApps = keptApps + newlyAdded)
     }
 
+    /**
+     * Synchronizes the exact set of apps assigned to [targetFolderId].
+     * - Selected apps that are not yet pinned are added directly to [targetFolderId].
+     * - Selected apps that are currently on home screen or in another folder are moved into [targetFolderId].
+     * - Apps previously in [targetFolderId] that are unchecked are returned to the home screen (folderId = null).
+     */
+    suspend fun syncFolderApps(
+        targetFolderId: String,
+        selectedPackages: Set<String>
+    ): LauncherState = updateState { state ->
+        val updatedExisting = state.pinnedApps.map { app ->
+            when {
+                app.packageName in selectedPackages -> app.copy(folderId = targetFolderId)
+                app.folderId == targetFolderId -> app.copy(folderId = null)
+                else -> app
+            }
+        }
+        val existingPkgs = state.pinnedApps.map { it.packageName }.toSet()
+        var nextOrder = (updatedExisting.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val newlyAdded = selectedPackages
+            .filterNot { it in existingPkgs }
+            .sorted()
+            .map { pkg ->
+                PinnedApp(
+                    packageName = pkg,
+                    folderId = targetFolderId,
+                    customLabel = null,
+                    sortOrder = nextOrder++
+                )
+            }
+        state.copy(pinnedApps = updatedExisting + newlyAdded)
+    }
+
     suspend fun moveAppToFolder(packageName: String, folderId: String?): LauncherState =
         updateState { state ->
             state.copy(

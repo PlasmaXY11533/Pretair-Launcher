@@ -41,6 +41,7 @@ data class LauncherSettings(
     val accentColorHex: Long = 0xFF4C8DFF,
     val backgroundColorHex: Long = 0xFF121418,
     val uiScale: Float = 1.0f,
+    val iconScale: Float = 1.15f,
     val surfaceOpacity: Float = 0.92f,
     val glassBlurDp: Float = 22f,
     val wallpaperPath: String? = null,

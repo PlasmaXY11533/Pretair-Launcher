@@ -256,6 +256,7 @@ fun HomeScreenContent(
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showWidgetsDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var isEditMode by remember { mutableStateOf(false) }
 
     var folderToRename by remember { mutableStateOf<Folder?>(null) }
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
@@ -396,6 +397,47 @@ fun HomeScreenContent(
                     onDismiss = onDismissSessionReminder
                 )
 
+                // Edit / Reorder mode bar (activated by long-pressing any tile)
+                AnimatedVisibility(
+                    visible = isEditMode,
+                    enter = expandVertically(animationSpec = tween(180)) + fadeIn(animationSpec = tween(180)),
+                    exit = shrinkVertically(animationSpec = tween(150)) + fadeOut(animationSpec = tween(150))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+                            .pretairSurface(
+                                appearance = appearance,
+                                shape = RoundedCornerShape(18.dp),
+                                isHovered = true,
+                                isAccentTinted = true,
+                                useHazeBackdrop = true,
+                                borderWidth = 1.5.dp
+                            )
+                            .padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Режим редактирования: используйте стрелки ◀ ▶ на карточках",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = PretairColors.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { isEditMode = false },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = PretairColors.Success,
+                                contentColor = Color(0xFF062318)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(44.dp)
+                        ) {
+                            Text("Готово", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
                 // Quick filter + search bar for 16:9 widescreen navigation
                 if (hasAnyContent) {
                     HomeQuickControlBar(
@@ -483,6 +525,8 @@ fun HomeScreenContent(
                                     onRename = { folderToRename = folder },
                                     onDelete = { folderToDelete = folder },
                                     useBannerHeight = settings.useBannerCards,
+                                    isEditMode = isEditMode,
+                                    onEnterEditMode = { isEditMode = !isEditMode },
                                     canMoveLeft = canReorder && index > 0,
                                     canMoveRight = canReorder && index < filteredFolders.lastIndex,
                                     onMoveLeft = { onMoveFolderOrder(folder.id, -1) },
@@ -510,6 +554,8 @@ fun HomeScreenContent(
                                     onUnpin = { onUnpinApp(pinned.packageName) },
                                     customIconPath = pinned.customIconPath,
                                     useBannerCard = settings.useBannerCards,
+                                    isEditMode = isEditMode,
+                                    onEnterEditMode = { isEditMode = !isEditMode },
                                     canMoveLeft = canReorder && index > 0,
                                     canMoveRight = canReorder && index < filteredRootApps.lastIndex,
                                     onMoveLeft = { onMovePinnedAppOrder(pinned.packageName, -1) },
@@ -569,10 +615,19 @@ fun HomeScreenContent(
 
     // App picker modal
     if (showAppPicker) {
+        val targetFolder = showAppPickerForFolderId?.let { id ->
+            uiState.sortedFolders.firstOrNull { it.id == id }
+        }
+        val initialSelected = if (targetFolder != null) {
+            uiState.appsInFolder(targetFolder.id).map { it.packageName }.toSet()
+        } else {
+            uiState.launcherState.pinnedApps.map { it.packageName }.toSet()
+        }
         AppPickerDialog(
             installedApps = uiState.installedApps,
-            currentlyPinnedPackages = uiState.launcherState.pinnedApps.map { it.packageName }.toSet(),
+            currentlyPinnedPackages = initialSelected,
             showSystemProcesses = settings.showSystemProcesses,
+            targetFolderName = targetFolder?.name,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             onDismiss = { showAppPicker = false },

@@ -397,6 +397,19 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         LabeledSliderRow(
+                            title = "Размер иконок внутри плиток",
+                            valueText = "${(settings.iconScale * 100).roundToInt()}%",
+                            value = settings.iconScale,
+                            valueRange = 0.85f..1.4f,
+                            onValueChange = { v ->
+                                val snapped = (v * 20f).roundToInt() / 20f
+                                onUpdateSettings { it.copy(iconScale = snapped) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LabeledSliderRow(
                             title = "Непрозрачность карточек и шапки",
                             valueText = "${(settings.surfaceOpacity * 100).roundToInt()}%",
                             value = settings.surfaceOpacity,
