@@ -44,7 +44,8 @@ adb install -r Pretair-Launcher-v1.1.0.apk
 
 ```text
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
-adb shell settings put secure enabled_accessibility_services com.pretair.launcher/com.pretair.launcher.system.LauncherAccessibilityService
+adb shell appops set com.pretair.launcher ACCESS_RESTRICTED_SETTINGS allow
+adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 ```
 
@@ -53,7 +54,8 @@ adb shell settings put secure accessibility_enabled 1
 
 ```powershell
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
-adb shell settings put secure enabled_accessibility_services com.pretair.launcher/com.pretair.launcher.system.LauncherAccessibilityService
+adb shell appops set com.pretair.launcher ACCESS_RESTRICTED_SETTINGS allow
+adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 ```
 
