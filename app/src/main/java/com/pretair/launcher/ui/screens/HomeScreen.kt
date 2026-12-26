@@ -301,6 +301,7 @@ fun HomeScreenContent(
     var selectedAppForMovePkg by remember { mutableStateOf<String?>(null) }
     var folderPendingUnlock by remember { mutableStateOf<Folder?>(null) }
     var folderPendingSetPin by remember { mutableStateOf<Folder?>(null) }
+    var folderPendingRemovePin by remember { mutableStateOf<Folder?>(null) }
 
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var draggingKey by remember { mutableStateOf<String?>(null) }
@@ -768,7 +769,11 @@ fun HomeScreenContent(
                                         onChangePreviewSize = { newSize -> onChangeFolderPreviewSize(folder.id, newSize) },
                                         onToggleLock = {
                                             if (folder.isLocked) {
-                                                onSetFolderLocked(folder.id, false, null)
+                                                if (!settings.folderPinCode.isNullOrBlank()) {
+                                                    folderPendingRemovePin = folder
+                                                } else {
+                                                    onSetFolderLocked(folder.id, false, null)
+                                                }
                                             } else if (settings.folderPinCode.isNullOrBlank()) {
                                                 folderPendingSetPin = folder
                                             } else {
@@ -1059,6 +1064,19 @@ fun HomeScreenContent(
                 onOpenFolder(lockedFolder.id)
             },
             onDismiss = { folderPendingUnlock = null }
+        )
+    }
+
+    // Folder PIN removal dialog (requires entering current PIN)
+    folderPendingRemovePin?.let { lockedFolder ->
+        FolderPinDialog(
+            title = "${strings.unlockFolder} · ${lockedFolder.name}",
+            expectedPin = settings.folderPinCode,
+            onSuccess = {
+                folderPendingRemovePin = null
+                onSetFolderLocked(lockedFolder.id, false, null)
+            },
+            onDismiss = { folderPendingRemovePin = null }
         )
     }
 
