@@ -7,9 +7,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -83,11 +86,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -184,6 +197,8 @@ fun SettingsDialog(
     val appearance = LocalPretairAppearance.current
     val context = LocalContext.current
     var showTriggerPicker by remember { mutableStateOf(false) }
+    var showAccentColorPicker by remember { mutableStateOf(false) }
+    var showBackgroundColorPicker by remember { mutableStateOf(false) }
     val dialogSnackbarHostState = remember { SnackbarHostState() }
     val isCheckingUpdates = updateState is UpdateBannerState.Checking
 
@@ -372,7 +387,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -386,6 +401,11 @@ fun SettingsDialog(
                                     }
                                 )
                             }
+                            CustomColorWheelSwatch(
+                                currentColor = Color(settings.accentColorHex),
+                                isCustomSelected = PretairColors.AccentPresets.none { it.hex == settings.accentColorHex },
+                                onClick = { showAccentColorPicker = true }
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -398,7 +418,7 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -413,6 +433,11 @@ fun SettingsDialog(
                                     }
                                 )
                             }
+                            CustomColorWheelSwatch(
+                                currentColor = Color(settings.backgroundColorHex),
+                                isCustomSelected = PretairColors.BackgroundPresets.none { it.hex == settings.backgroundColorHex },
+                                onClick = { showBackgroundColorPicker = true }
+                            )
                         }
 
                         Spacer(modifier = Modifier.height(18.dp))
@@ -473,6 +498,17 @@ fun SettingsDialog(
                         )
 
                         SettingSwitchRow(
+                            title = "Монохромные иконки (в цвет акцента)",
+                            subtitle = "Перекрашивает все иконки приложений в стиль выбранного акцентного цвета (как на iOS 18)",
+                            checked = settings.tintIconsWithAccent,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(tintIconsWithAccent = enabled) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingSwitchRow(
                             title = "Широкие карточки-баннеры (16:9)",
                             subtitle = "Отображает игры в виде широких обложек; для каждой игры можно поставить свою картинку в меню ⋮",
                             checked = settings.useBannerCards,
@@ -486,7 +522,7 @@ fun SettingsDialog(
                             modifier = Modifier.padding(vertical = 14.dp)
                         )
 
-                        // Wallpaper / GIF picker
+                        // Wallpaper / GIF / Video picker
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
@@ -508,16 +544,21 @@ fun SettingsDialog(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Обои (фото или GIF)",
+                                    text = "Обои (фото, GIF или видео)",
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                                     color = PretairColors.TextPrimary
                                 )
                                 Text(
-                                    text = wallpaperFileName ?: "Стандартный тёмный градиент",
+                                    text = wallpaperFileName ?: "Стандартный переливающийся градиент",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = PretairColors.TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Форматы: PNG, JPG, WebP, GIF, MP4, WebM, MKV, MOV (звук видео отключается)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PretairColors.TextMuted
                                 )
                             }
 
@@ -533,7 +574,7 @@ fun SettingsDialog(
                             }
 
                             Button(
-                                onClick = { wallpaperPickerLauncher.launch(arrayOf("image/*")) },
+                                onClick = { wallpaperPickerLauncher.launch(arrayOf("image/*", "video/*")) },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = appearance.accent,
                                     contentColor = Color.White
@@ -1020,6 +1061,263 @@ fun SettingsDialog(
             },
             onDismiss = { showTriggerPicker = false }
         )
+    }
+
+    if (showAccentColorPicker) {
+        HsvColorPickerDialog(
+            title = "Выберите акцентный цвет",
+            initialColor = Color(settings.accentColorHex),
+            onConfirm = { chosen ->
+                val hex = (chosen.toArgb().toLong() and 0xFFFFFFFFL)
+                onUpdateSettings { it.copy(accentColorHex = hex) }
+                showAccentColorPicker = false
+            },
+            onDismiss = { showAccentColorPicker = false }
+        )
+    }
+
+    if (showBackgroundColorPicker) {
+        HsvColorPickerDialog(
+            title = "Выберите цвет фона",
+            initialColor = Color(settings.backgroundColorHex),
+            onConfirm = { chosen ->
+                val hex = (chosen.toArgb().toLong() and 0xFFFFFFFFL)
+                onUpdateSettings { it.copy(backgroundColorHex = hex) }
+                showBackgroundColorPicker = false
+            },
+            onDismiss = { showBackgroundColorPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun CustomColorWheelSwatch(
+    currentColor: Color,
+    isCustomSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    val rainbowBrush = remember {
+        Brush.sweepGradient(
+            listOf(
+                Color.Red,
+                Color.Yellow,
+                Color.Green,
+                Color.Cyan,
+                Color.Blue,
+                Color.Magenta,
+                Color.Red
+            )
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(if (isCustomSelected || isHovered) currentColor.copy(alpha = 0.25f) else Color.Transparent)
+            .border(
+                width = if (isCustomSelected) 2.dp else 1.dp,
+                color = if (isCustomSelected) currentColor else Color.White.copy(alpha = 0.22f),
+                shape = CircleShape
+            )
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(rainbowBrush),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .clip(CircleShape)
+                    .background(if (isCustomSelected) currentColor else PretairColors.Background)
+                    .border(1.5.dp, Color.White, CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HsvColorPickerDialog(
+    title: String,
+    initialColor: Color,
+    onConfirm: (Color) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val initialHsv = remember(initialColor) {
+        FloatArray(3).also { android.graphics.Color.colorToHSV(initialColor.toArgb(), it) }
+    }
+    var hue by remember { mutableStateOf(initialHsv[0]) }
+    var saturation by remember { mutableStateOf(initialHsv[1]) }
+    var value by remember { mutableStateOf(initialHsv[2].coerceAtLeast(0.08f)) }
+
+    val selectedColor = remember(hue, saturation, value) {
+        Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, value)))
+    }
+    val hexText = remember(selectedColor) {
+        String.format("#%06X", selectedColor.toArgb() and 0xFFFFFF)
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = PretairColors.SurfaceElevated,
+            modifier = Modifier
+                .width(420.dp)
+                .border(1.dp, PretairColors.Border, RoundedCornerShape(24.dp))
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleLarge, color = PretairColors.TextPrimary)
+
+                // Interactive Hue/Saturation color wheel
+                Box(
+                    modifier = Modifier.size(210.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val hueWheelBrush = remember {
+                        Brush.sweepGradient(
+                            listOf(
+                                Color(0xFFFF0000),
+                                Color(0xFFFFFF00),
+                                Color(0xFF00FF00),
+                                Color(0xFF00FFFF),
+                                Color(0xFF0000FF),
+                                Color(0xFFFF00FF),
+                                Color(0xFFFF0000)
+                            )
+                        )
+                    }
+
+                    fun updateFromOffset(offset: Offset, width: Float, height: Float) {
+                        val cx = width / 2f
+                        val cy = height / 2f
+                        val radius = minOf(cx, cy)
+                        val dx = offset.x - cx
+                        val dy = offset.y - cy
+                        var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                        if (angle < 0f) angle += 360f
+                        val dist = (hypot(dx.toDouble(), dy.toDouble()).toFloat() / radius).coerceIn(0f, 1f)
+                        hue = angle
+                        saturation = dist
+                    }
+
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .pointerInput(Unit) {
+                                detectTapGestures { offset ->
+                                    updateFromOffset(offset, size.width.toFloat(), size.height.toFloat())
+                                }
+                            }
+                            .pointerInput(Unit) {
+                                detectDragGestures { change, _ ->
+                                    change.consume()
+                                    updateFromOffset(change.position, size.width.toFloat(), size.height.toFloat())
+                                }
+                            }
+                    ) {
+                        drawCircle(brush = hueWheelBrush)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color.White, Color.Transparent),
+                                radius = size.minDimension / 2f
+                            )
+                        )
+                        val angleRad = hue * (PI / 180.0)
+                        val radius = size.minDimension / 2f
+                        val selectorX = center.x + (cos(angleRad) * saturation * radius).toFloat()
+                        val selectorY = center.y + (sin(angleRad) * saturation * radius).toFloat()
+                        drawCircle(
+                            color = Color.White,
+                            radius = 12.dp.toPx(),
+                            center = Offset(selectorX, selectorY),
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                        drawCircle(
+                            color = selectedColor,
+                            radius = 9.dp.toPx(),
+                            center = Offset(selectorX, selectorY)
+                        )
+                    }
+                }
+
+                // Brightness (Value) slider
+                LabeledSliderRow(
+                    title = "Яркость",
+                    valueText = "${(value * 100).roundToInt()}%",
+                    value = value,
+                    valueRange = 0.05f..1.0f,
+                    onValueChange = { value = it }
+                )
+
+                // Live preview + HEX
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PretairColors.Surface)
+                        .border(1.dp, PretairColors.Border, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(selectedColor)
+                            .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                    )
+                    Text(
+                        text = hexText,
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = PretairColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Отмена", color = PretairColors.TextSecondary)
+                    }
+                    Button(
+                        onClick = { onConfirm(selectedColor) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = selectedColor,
+                            contentColor = if (value > 0.72f && saturation < 0.45f) Color.Black else Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Применить", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
     }
 }
 

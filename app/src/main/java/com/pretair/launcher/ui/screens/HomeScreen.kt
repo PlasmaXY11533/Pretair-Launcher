@@ -3,9 +3,19 @@ package com.pretair.launcher.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import android.view.Surface
+import android.view.TextureView
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -1508,22 +1518,33 @@ private fun WallpaperBackdropLayer(
     val wallpaperFile = remember(wallpaperPath) {
         wallpaperPath?.let { File(it) }?.takeIf { it.exists() }
     }
+    val isVideoWallpaper = remember(wallpaperFile) {
+        val ext = wallpaperFile?.extension?.lowercase().orEmpty()
+        ext in setOf("mp4", "webm", "mkv", "mov", "m4v", "3gp")
+    }
 
     Box(
         modifier = modifier
             .background(appearance.tonalBackground)
     ) {
         if (wallpaperFile != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context)
-                    .data(wallpaperFile)
-                    .crossfade(true)
-                    .build(),
-                imageLoader = imageLoader,
-                contentDescription = "Обои",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            if (isVideoWallpaper) {
+                MutedVideoWallpaper(
+                    videoFile = wallpaperFile,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(wallpaperFile)
+                        .crossfade(true)
+                        .build(),
+                    imageLoader = imageLoader,
+                    contentDescription = "Обои",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1590,6 +1611,105 @@ private fun WallpaperBackdropLayer(
             )
         }
     }
+}
+
+@Composable
+private fun MutedVideoWallpaper(
+    videoFile: File,
+    modifier: Modifier = Modifier
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var mediaPlayer by remember(videoFile.absolutePath) { mutableStateOf<MediaPlayer?>(null) }
+
+    fun applyCenterCrop(textureView: TextureView, videoWidth: Int, videoHeight: Int) {
+        val viewWidth = textureView.width.toFloat()
+        val viewHeight = textureView.height.toFloat()
+        if (viewWidth <= 0f || viewHeight <= 0f || videoWidth <= 0 || videoHeight <= 0) return
+
+        val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+        val viewRatio = viewWidth / viewHeight
+        val scaleX: Float
+        val scaleY: Float
+        if (videoRatio > viewRatio) {
+            scaleX = videoRatio / viewRatio
+            scaleY = 1f
+        } else {
+            scaleX = 1f
+            scaleY = viewRatio / videoRatio
+        }
+        val matrix = Matrix()
+        matrix.setScale(scaleX, scaleY, viewWidth / 2f, viewHeight / 2f)
+        textureView.setTransform(matrix)
+    }
+
+    DisposableEffect(lifecycleOwner, mediaPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            val mp = mediaPlayer ?: return@LifecycleEventObserver
+            runCatching {
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> if (mp.isPlaying) mp.pause()
+                    Lifecycle.Event.ON_RESUME -> if (!mp.isPlaying) mp.start()
+                    else -> Unit
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            val textureView = TextureView(ctx)
+            textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    private var localPlayer: MediaPlayer? = null
+                    private var localSurface: Surface? = null
+
+                    override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+                        runCatching {
+                            val surface = Surface(surfaceTexture)
+                            localSurface = surface
+                            val mp = MediaPlayer().apply {
+                                setSurface(surface)
+                                setDataSource(videoFile.absolutePath)
+                                isLooping = true
+                                setVolume(0f, 0f)
+                                setOnPreparedListener { prepared ->
+                                    prepared.setVolume(0f, 0f)
+                                    applyCenterCrop(textureView, prepared.videoWidth, prepared.videoHeight)
+                                    prepared.start()
+                                }
+                                setOnVideoSizeChangedListener { _, vw, vh ->
+                                    applyCenterCrop(textureView, vw, vh)
+                                }
+                                prepareAsync()
+                            }
+                            localPlayer = mp
+                            mediaPlayer = mp
+                        }
+                    }
+
+                    override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+                        localPlayer?.let { mp ->
+                            runCatching { applyCenterCrop(textureView, mp.videoWidth, mp.videoHeight) }
+                        }
+                    }
+
+                    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                        runCatching { localPlayer?.stop() }
+                        runCatching { localPlayer?.release() }
+                        localPlayer = null
+                        mediaPlayer = null
+                        runCatching { localSurface?.release() }
+                        localSurface = null
+                        return true
+                    }
+
+                    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
+                }
+            textureView
+        }
+    )
 }
 
 @Composable

@@ -176,6 +176,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     wallpaperPath = null,
                     wallpaperDim = defaults.wallpaperDim,
                     iconScale = defaults.iconScale,
+                    tintIconsWithAccent = defaults.tintIconsWithAccent,
                     useBannerCards = defaults.useBannerCards
                 )
             }

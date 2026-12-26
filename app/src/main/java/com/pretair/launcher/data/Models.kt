@@ -48,6 +48,7 @@ data class LauncherSettings(
     val wallpaperPath: String? = null,
     val wallpaperDim: Float = 0.45f,
     val useBannerCards: Boolean = false,
+    val tintIconsWithAccent: Boolean = false,
     val sessionReminderMinutes: Int = 0,
     val showSystemProcesses: Boolean = false
 )

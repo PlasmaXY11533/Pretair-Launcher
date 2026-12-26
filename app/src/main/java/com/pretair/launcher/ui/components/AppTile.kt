@@ -53,8 +53,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,6 +73,33 @@ import com.pretair.launcher.ui.theme.pretairSurface
 import java.io.File
 
 @Composable
+fun rememberAccentTintColorFilter(
+    enabled: Boolean,
+    accent: Color,
+    accentBright: Color
+): ColorFilter? {
+    if (!enabled) return null
+    return remember(accent, accentBright) {
+        // Duotone luminance map: dark -> deep tinted slate, bright -> accentBright (iOS 18 style)
+        val dark = lerp(Color(0xFF101218), accent, 0.18f)
+        val bright = lerp(accent, accentBright, 0.55f)
+        val dr = bright.red - dark.red
+        val dg = bright.green - dark.green
+        val db = bright.blue - dark.blue
+        ColorFilter.colorMatrix(
+            ColorMatrix(
+                floatArrayOf(
+                    0.299f * dr, 0.587f * dr, 0.114f * dr, 0f, dark.red * 255f,
+                    0.299f * dg, 0.587f * dg, 0.114f * dg, 0f, dark.green * 255f,
+                    0.299f * db, 0.587f * db, 0.114f * db, 0f, dark.blue * 255f,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+    }
+}
+
+@Composable
 fun AppIconImage(
     packageName: String,
     label: String,
@@ -79,6 +109,12 @@ fun AppIconImage(
     size: Dp = 64.dp,
     cornerRadius: Dp = 16.dp
 ) {
+    val appearance = LocalPretairAppearance.current
+    val tintFilter = rememberAccentTintColorFilter(
+        enabled = appearance.tintIconsWithAccent,
+        accent = appearance.accent,
+        accentBright = appearance.accentBright
+    )
     var bitmap by remember(packageName) { mutableStateOf(getCachedIcon(packageName)) }
 
     LaunchedEffect(packageName) {
@@ -92,7 +128,13 @@ fun AppIconImage(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(PretairColors.SurfaceElevated),
+            .background(
+                if (appearance.tintIconsWithAccent) {
+                    lerp(Color(0xFF14161D), appearance.accent, 0.18f)
+                } else {
+                    PretairColors.SurfaceElevated
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         val current = bitmap
@@ -101,13 +143,14 @@ fun AppIconImage(
                 bitmap = current,
                 contentDescription = label,
                 contentScale = ContentScale.Crop,
+                colorFilter = tintFilter,
                 modifier = Modifier.fillMaxSize()
             )
         } else {
             Icon(
                 imageVector = Icons.Rounded.Apps,
                 contentDescription = null,
-                tint = PretairColors.TextMuted,
+                tint = if (appearance.tintIconsWithAccent) appearance.accentBright else PretairColors.TextMuted,
                 modifier = Modifier.size(size * 0.5f)
             )
         }
@@ -181,6 +224,11 @@ fun AppTile(
     val customIconFile = remember(customIconPath) {
         customIconPath?.let { File(it) }?.takeIf { it.exists() }
     }
+    val iconTintFilter = rememberAccentTintColorFilter(
+        enabled = appearance.tintIconsWithAccent,
+        accent = appearance.accent,
+        accentBright = appearance.accentBright
+    )
 
     Box(
         modifier = modifier
@@ -224,6 +272,7 @@ fun AppTile(
                     model = customIconFile,
                     contentDescription = label,
                     contentScale = ContentScale.Crop,
+                    colorFilter = iconTintFilter,
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
@@ -299,6 +348,7 @@ fun AppTile(
                             model = customIconFile,
                             contentDescription = label,
                             contentScale = ContentScale.Crop,
+                            colorFilter = iconTintFilter,
                             modifier = Modifier
                                 .size(iconSize)
                                 .clip(RoundedCornerShape(iconCorner))
