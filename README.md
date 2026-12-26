@@ -45,6 +45,7 @@ adb install -r Pretair-Launcher-v1.1.0.apk
 ```text
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
 adb shell appops set com.pretair.launcher ACCESS_RESTRICTED_SETTINGS allow
+adb shell pm grant com.pretair.launcher android.permission.WRITE_SECURE_SETTINGS
 adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 ```
@@ -55,9 +56,12 @@ adb shell settings put secure accessibility_enabled 1
 ```powershell
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
 adb shell appops set com.pretair.launcher ACCESS_RESTRICTED_SETTINGS allow
+adb shell pm grant com.pretair.launcher android.permission.WRITE_SECURE_SETTINGS
 adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 ```
+
+> **Примечание:** выдать права нужно **только один раз** — при дальнейших автообновлениях Pretair они сохраняются. Команда `WRITE_SECURE_SETTINGS` дополнительно позволяет лаунчеру самому восстанавливать отслеживание пробуждения, если Horizon OS сбросит его после обновления системы.
 
 > **Если PowerShell пишет `Имя "adb" не распознано`:**
 > 1. Скачайте официальный [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) и распакуйте архив (например, в `C:\platform-tools`).

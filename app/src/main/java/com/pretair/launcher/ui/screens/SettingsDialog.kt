@@ -112,6 +112,7 @@ private val ADB_CHEATSHEET = """
 adb install -r Pretair-Launcher-v${BuildConfig.VERSION_NAME}.apk
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
 adb shell appops set com.pretair.launcher ACCESS_RESTRICTED_SETTINGS allow
+adb shell pm grant com.pretair.launcher android.permission.WRITE_SECURE_SETTINGS
 adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
 adb shell settings put secure accessibility_enabled 1
 """.trimIndent()
@@ -122,6 +123,7 @@ fun SettingsDialog(
     installedApps: List<InstalledApp>,
     hasOverlayPermission: Boolean,
     isAccessibilityEnabled: Boolean,
+    hasWriteSecureSettings: Boolean,
     updateState: UpdateBannerState,
     snackbarMessage: String?,
     getCachedIcon: (String) -> ImageBitmap?,
@@ -677,6 +679,18 @@ fun SettingsDialog(
                                     context.startActivity(intent)
                                 }
                             }
+                        )
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 10.dp)
+                        )
+
+                        PermissionStatusRow(
+                            title = "WRITE_SECURE_SETTINGS (Автовосстановление)",
+                            description = "Позволяет лаунчеру самому включать отслеживание пробуждения, если Horizon OS его сбросит",
+                            isGranted = hasWriteSecureSettings,
+                            onOpenSettings = {}
                         )
                     }
 

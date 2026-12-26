@@ -607,6 +607,7 @@ fun HomeScreenContent(
             installedApps = uiState.installedApps,
             hasOverlayPermission = uiState.hasOverlayPermission,
             isAccessibilityEnabled = uiState.isAccessibilityEnabled,
+            hasWriteSecureSettings = uiState.hasWriteSecureSettings,
             updateState = uiState.updateState,
             snackbarMessage = uiState.snackbarMessage,
             getCachedIcon = getCachedIcon,

@@ -3,11 +3,13 @@ package com.pretair.launcher.ui
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.text.TextUtils
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.pretair.launcher.BuildConfig
@@ -60,6 +62,7 @@ data class LauncherUiState(
     val openFolderId: String? = null,
     val hasOverlayPermission: Boolean = false,
     val isAccessibilityEnabled: Boolean = false,
+    val hasWriteSecureSettings: Boolean = false,
     val updateState: UpdateBannerState = UpdateBannerState.Hidden,
     val metaStoreUpdates: Map<String, MetaStoreAppUpdate> = emptyMap(),
     val sessionStartMillis: Long = System.currentTimeMillis(),
@@ -108,14 +111,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // Fast path: show saved state immediately (<50ms) without waiting for PackageManager scan
         viewModelScope.launch {
             val savedState = repository.loadState()
+            val canWriteSecure = hasWriteSecureSettingsPermission(appContext)
+            var accessibility = isAccessibilityServiceEnabled(appContext)
+            if (!accessibility && canWriteSecure && savedState.settings.autoLaunchOnWake) {
+                accessibility = tryEnableAccessibilityService(appContext)
+            }
             val overlay = Settings.canDrawOverlays(appContext)
-            val accessibility = isAccessibilityServiceEnabled(appContext)
             _uiState.update {
                 it.copy(
                     launcherState = savedState,
                     isLoading = false,
                     hasOverlayPermission = overlay,
-                    isAccessibilityEnabled = accessibility
+                    isAccessibilityEnabled = accessibility,
+                    hasWriteSecureSettings = canWriteSecure
                 )
             }
         }
@@ -388,12 +396,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshPermissionStatus() {
+        val canWriteSecure = hasWriteSecureSettingsPermission(appContext)
+        var accessibility = isAccessibilityServiceEnabled(appContext)
+        if (!accessibility && canWriteSecure && _uiState.value.launcherState.settings.autoLaunchOnWake) {
+            accessibility = tryEnableAccessibilityService(appContext)
+        }
         val overlay = Settings.canDrawOverlays(appContext)
-        val accessibility = isAccessibilityServiceEnabled(appContext)
         _uiState.update {
             it.copy(
                 hasOverlayPermission = overlay,
-                isAccessibilityEnabled = accessibility
+                isAccessibilityEnabled = accessibility,
+                hasWriteSecureSettings = canWriteSecure
             )
         }
     }
@@ -491,6 +504,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val updated = repository.updateSettings(transform)
             _uiState.update { it.copy(launcherState = updated) }
+            if (updated.settings.autoLaunchOnWake &&
+                !isAccessibilityServiceEnabled(appContext) &&
+                hasWriteSecureSettingsPermission(appContext)
+            ) {
+                val restored = tryEnableAccessibilityService(appContext)
+                if (restored) {
+                    _uiState.update { it.copy(isAccessibilityEnabled = true) }
+                    postMessage("Отслеживание пробуждения автоматически активировано")
+                }
+            }
         }
     }
 
@@ -527,6 +550,49 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     companion object {
+        fun hasWriteSecureSettingsPermission(context: Context): Boolean =
+            ContextCompat.checkSelfPermission(
+                context,
+                android.Manifest.permission.WRITE_SECURE_SETTINGS
+            ) == PackageManager.PERMISSION_GRANTED
+
+        fun tryEnableAccessibilityService(context: Context): Boolean {
+            if (!hasWriteSecureSettingsPermission(context)) return false
+            return runCatching {
+                val resolver = context.contentResolver
+                val expected = ComponentName(context, LauncherAccessibilityService::class.java)
+                val expectedShort = expected.flattenToShortString()
+                val existing = Settings.Secure.getString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+                ).orEmpty()
+
+                val services = existing.split(':')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .toMutableList()
+
+                val alreadyPresent = services.any { raw ->
+                    val parsed = ComponentName.unflattenFromString(raw)
+                    parsed == expected ||
+                        raw.equals(expectedShort, ignoreCase = true) ||
+                        raw.equals(expected.flattenToString(), ignoreCase = true)
+                }
+
+                if (!alreadyPresent) {
+                    services.add(expectedShort)
+                    Settings.Secure.putString(
+                        resolver,
+                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                        services.joinToString(":")
+                    )
+                }
+
+                Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+                isAccessibilityServiceEnabled(context)
+            }.getOrDefault(false)
+        }
+
         fun isAccessibilityServiceEnabled(context: Context): Boolean {
             val expectedComponent = ComponentName(context, LauncherAccessibilityService::class.java)
             val enabledServices = Settings.Secure.getString(
