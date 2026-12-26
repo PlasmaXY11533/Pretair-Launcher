@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import android.os.SystemClock
 import com.pretair.launcher.data.Folder
 import com.pretair.launcher.data.InstalledApp
 import com.pretair.launcher.data.PinnedApp
@@ -532,7 +533,9 @@ fun FolderContentDialog(
     var isEditMode by remember { mutableStateOf(false) }
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var draggingPkg by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
+    var lastSwapElapsedMs by remember { mutableStateOf(0L) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -751,44 +754,58 @@ fun FolderContentDialog(
                         itemsIndexed(appsInFolder, key = { _, item -> item.packageName }) { index, pinned ->
                             val installed = installedAppsMap[pinned.packageName]
                             val isDragging = draggingPkg == pinned.packageName
+                            val currentBounds = itemBounds[pinned.packageName]
                             val dragModifier = Modifier
-                                .zIndex(if (isDragging) 10f else 0f)
+                                .then(
+                                    if (isDragging) Modifier.zIndex(20f)
+                                    else Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        fadeOutSpec = null,
+                                        placementSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                                    ).zIndex(0f)
+                                )
                                 .onGloballyPositioned { coords ->
                                     itemBounds[pinned.packageName] = coords.boundsInRoot()
                                 }
                                 .graphicsLayer {
-                                    if (isDragging) {
-                                        translationX = dragOffset.x
-                                        translationY = dragOffset.y
+                                    if (isDragging && currentBounds != null) {
+                                        val targetTopLeft = dragPointerInRoot - dragGrabOffset
+                                        translationX = targetTopLeft.x - currentBounds.left
+                                        translationY = targetTopLeft.y - currentBounds.top
                                         scaleX = 1.07f
                                         scaleY = 1.07f
                                     }
                                 }
-                                .pointerInput(isEditMode, pinned.packageName, appsInFolder.size) {
+                                .pointerInput(isEditMode, pinned.packageName) {
                                     if (!isEditMode) return@pointerInput
                                     detectDragGestures(
-                                        onDragStart = {
+                                        onDragStart = { localOffset ->
+                                            val startRect = itemBounds[pinned.packageName] ?: return@detectDragGestures
                                             draggingPkg = pinned.packageName
-                                            dragOffset = Offset.Zero
+                                            dragGrabOffset = localOffset
+                                            dragPointerInRoot = startRect.topLeft + localOffset
+                                            lastSwapElapsedMs = 0L
                                         },
                                         onDragEnd = {
                                             draggingPkg = null
-                                            dragOffset = Offset.Zero
                                         },
                                         onDragCancel = {
                                             draggingPkg = null
-                                            dragOffset = Offset.Zero
                                         },
                                         onDrag = { change, amount ->
                                             change.consume()
-                                            dragOffset += amount
-                                            val myCenter = itemBounds[pinned.packageName]?.center ?: return@detectDragGestures
-                                            val pointerPos = myCenter + dragOffset
+                                            if (draggingPkg != pinned.packageName) return@detectDragGestures
+                                            dragPointerInRoot += amount
+                                            val now = SystemClock.elapsedRealtime()
+                                            if (now - lastSwapElapsedMs < 180L) return@detectDragGestures
+
                                             val targetIdx = appsInFolder.indexOfFirst { other ->
                                                 other.packageName != pinned.packageName &&
-                                                    itemBounds[other.packageName]?.contains(pointerPos) == true
+                                                    itemBounds[other.packageName]?.contains(dragPointerInRoot) == true
                                             }
-                                            if (targetIdx >= 0 && targetIdx != index) {
+                                            val fromIdx = appsInFolder.indexOfFirst { it.packageName == pinned.packageName }
+                                            if (targetIdx >= 0 && fromIdx >= 0 && targetIdx != fromIdx) {
+                                                lastSwapElapsedMs = now
                                                 onMoveAppToIndex(pinned.packageName, targetIdx)
                                             }
                                         }

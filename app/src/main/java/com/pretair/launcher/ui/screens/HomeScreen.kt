@@ -114,6 +114,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import android.os.SystemClock
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.GifDecoder
@@ -271,7 +272,10 @@ fun HomeScreenContent(
 
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var draggingKey by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragStartTopLeft by remember { mutableStateOf(Offset.Zero) }
+    var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragPointerInRoot by remember { mutableStateOf(Offset.Zero) }
+    var lastSwapElapsedMs by remember { mutableStateOf(0L) }
     var hoveredDropFolderId by remember { mutableStateOf<String?>(null) }
 
     var folderToRename by remember { mutableStateOf<Folder?>(null) }
@@ -562,44 +566,63 @@ fun HomeScreenContent(
                                 val folderKey = "folder_${folder.id}"
                                 val isDraggingFolder = draggingKey == folderKey
                                 val isAppDraggedOverThisFolder = hoveredDropFolderId == folder.id
+                                val currentBounds = itemBounds[folderKey]
                                 val folderDragMod = Modifier
-                                    .zIndex(if (isDraggingFolder) 10f else 0f)
+                                    .then(
+                                        if (isDraggingFolder) Modifier.zIndex(20f)
+                                        else Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            fadeOutSpec = null,
+                                            placementSpec = androidx.compose.animation.core.spring(
+                                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                            )
+                                        ).zIndex(0f)
+                                    )
                                     .onGloballyPositioned { coords ->
                                         itemBounds[folderKey] = coords.boundsInRoot()
                                     }
                                     .graphicsLayer {
-                                        if (isDraggingFolder) {
-                                            translationX = dragOffset.x
-                                            translationY = dragOffset.y
+                                        if (isDraggingFolder && currentBounds != null) {
+                                            val targetTopLeft = dragPointerInRoot - dragGrabOffset
+                                            translationX = targetTopLeft.x - currentBounds.left
+                                            translationY = targetTopLeft.y - currentBounds.top
                                             scaleX = 1.07f
                                             scaleY = 1.07f
                                         }
                                     }
-                                    .pointerInput(isEditMode, canReorder, folder.id, filteredFolders.size) {
+                                    .pointerInput(isEditMode, canReorder, folder.id) {
                                         if (!isEditMode || !canReorder) return@pointerInput
                                         detectDragGestures(
-                                            onDragStart = {
+                                            onDragStart = { localOffset ->
+                                                val startRect = itemBounds[folderKey] ?: return@detectDragGestures
                                                 draggingKey = folderKey
-                                                dragOffset = Offset.Zero
+                                                dragStartTopLeft = startRect.topLeft
+                                                dragGrabOffset = localOffset
+                                                dragPointerInRoot = startRect.topLeft + localOffset
+                                                lastSwapElapsedMs = 0L
                                             },
                                             onDragEnd = {
                                                 draggingKey = null
-                                                dragOffset = Offset.Zero
+                                                hoveredDropFolderId = null
                                             },
                                             onDragCancel = {
                                                 draggingKey = null
-                                                dragOffset = Offset.Zero
+                                                hoveredDropFolderId = null
                                             },
                                             onDrag = { change, amount ->
                                                 change.consume()
-                                                dragOffset += amount
-                                                val myCenter = itemBounds[folderKey]?.center ?: return@detectDragGestures
-                                                val pointerPos = myCenter + dragOffset
-                                                val targetIdx = filteredFolders.indexOfFirst { other ->
+                                                if (draggingKey != folderKey) return@detectDragGestures
+                                                dragPointerInRoot += amount
+                                                val now = SystemClock.elapsedRealtime()
+                                                if (now - lastSwapElapsedMs < 180L) return@detectDragGestures
+
+                                                val targetIdx = uiState.sortedFolders.indexOfFirst { other ->
                                                     other.id != folder.id &&
-                                                        itemBounds["folder_${other.id}"]?.contains(pointerPos) == true
+                                                        itemBounds["folder_${other.id}"]?.contains(dragPointerInRoot) == true
                                                 }
-                                                if (targetIdx >= 0 && targetIdx != index) {
+                                                val fromIdx = uiState.sortedFolders.indexOfFirst { it.id == folder.id }
+                                                if (targetIdx >= 0 && fromIdx >= 0 && targetIdx != fromIdx) {
+                                                    lastSwapElapsedMs = now
                                                     onMoveFolderToIndex(folder.id, targetIdx)
                                                 }
                                             }
@@ -643,31 +666,46 @@ fun HomeScreenContent(
                                 val installed = uiState.installedAppsMap[pinned.packageName]
                                 val appKey = "app_${pinned.packageName}"
                                 val isDraggingApp = draggingKey == appKey
+                                val currentAppBounds = itemBounds[appKey]
                                 val appDragMod = Modifier
-                                    .zIndex(if (isDraggingApp) 10f else 0f)
+                                    .then(
+                                        if (isDraggingApp) Modifier.zIndex(20f)
+                                        else Modifier.animateItem(
+                                            fadeInSpec = null,
+                                            fadeOutSpec = null,
+                                            placementSpec = androidx.compose.animation.core.spring(
+                                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                            )
+                                        ).zIndex(0f)
+                                    )
                                     .onGloballyPositioned { coords ->
                                         itemBounds[appKey] = coords.boundsInRoot()
                                     }
                                     .graphicsLayer {
-                                        if (isDraggingApp) {
-                                            translationX = dragOffset.x
-                                            translationY = dragOffset.y
+                                        if (isDraggingApp && currentAppBounds != null) {
+                                            val targetTopLeft = dragPointerInRoot - dragGrabOffset
+                                            translationX = targetTopLeft.x - currentAppBounds.left
+                                            translationY = targetTopLeft.y - currentAppBounds.top
                                             scaleX = 1.07f
                                             scaleY = 1.07f
                                         }
                                     }
-                                    .pointerInput(isEditMode, canReorder, pinned.packageName, filteredRootApps.size, filteredFolders.size) {
+                                    .pointerInput(isEditMode, canReorder, pinned.packageName) {
                                         if (!isEditMode || !canReorder) return@pointerInput
                                         detectDragGestures(
-                                            onDragStart = {
+                                            onDragStart = { localOffset ->
+                                                val startRect = itemBounds[appKey] ?: return@detectDragGestures
                                                 draggingKey = appKey
-                                                dragOffset = Offset.Zero
+                                                dragStartTopLeft = startRect.topLeft
+                                                dragGrabOffset = localOffset
+                                                dragPointerInRoot = startRect.topLeft + localOffset
+                                                lastSwapElapsedMs = 0L
                                                 hoveredDropFolderId = null
                                             },
                                             onDragEnd = {
                                                 val dropFolderId = hoveredDropFolderId
                                                 if (dropFolderId != null) {
-                                                    val targetFolder = filteredFolders.firstOrNull { it.id == dropFolderId }
+                                                    val targetFolder = uiState.sortedFolders.firstOrNull { it.id == dropFolderId }
                                                     onMoveAppToFolder(pinned.packageName, dropFolderId)
                                                     if (targetFolder != null) {
                                                         onNotify("Перенесено в папку «${targetFolder.name}»")
@@ -675,30 +713,33 @@ fun HomeScreenContent(
                                                 }
                                                 hoveredDropFolderId = null
                                                 draggingKey = null
-                                                dragOffset = Offset.Zero
                                             },
                                             onDragCancel = {
                                                 hoveredDropFolderId = null
                                                 draggingKey = null
-                                                dragOffset = Offset.Zero
                                             },
                                             onDrag = { change, amount ->
                                                 change.consume()
-                                                dragOffset += amount
-                                                val myCenter = itemBounds[appKey]?.center ?: return@detectDragGestures
-                                                val pointerPos = myCenter + dragOffset
+                                                if (draggingKey != appKey) return@detectDragGestures
+                                                dragPointerInRoot += amount
 
-                                                val overFolder = filteredFolders.firstOrNull { f ->
-                                                    itemBounds["folder_${f.id}"]?.contains(pointerPos) == true
+                                                val overFolder = uiState.sortedFolders.firstOrNull { f ->
+                                                    itemBounds["folder_${f.id}"]?.contains(dragPointerInRoot) == true
                                                 }
                                                 hoveredDropFolderId = overFolder?.id
                                                 if (overFolder != null) return@detectDragGestures
 
-                                                val targetIdx = filteredRootApps.indexOfFirst { other ->
+                                                val now = SystemClock.elapsedRealtime()
+                                                if (now - lastSwapElapsedMs < 180L) return@detectDragGestures
+
+                                                val currentApps = uiState.rootPinnedApps
+                                                val targetIdx = currentApps.indexOfFirst { other ->
                                                     other.packageName != pinned.packageName &&
-                                                        itemBounds["app_${other.packageName}"]?.contains(pointerPos) == true
+                                                        itemBounds["app_${other.packageName}"]?.contains(dragPointerInRoot) == true
                                                 }
-                                                if (targetIdx >= 0 && targetIdx != index) {
+                                                val fromIdx = currentApps.indexOfFirst { it.packageName == pinned.packageName }
+                                                if (targetIdx >= 0 && fromIdx >= 0 && targetIdx != fromIdx) {
+                                                    lastSwapElapsedMs = now
                                                     onMovePinnedAppToIndex(pinned.packageName, targetIdx)
                                                 }
                                             }
