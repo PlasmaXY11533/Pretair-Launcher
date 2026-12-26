@@ -419,6 +419,63 @@ class LauncherRepository(context: Context) {
         }
     }
 
+    suspend fun saveCustomFontFromUri(uri: Uri, displayName: String?): LauncherState? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val fontsDir = File(appContext.filesDir, "custom_fonts").apply { mkdirs() }
+            val ext = displayName
+                ?.substringAfterLast('.', missingDelimiterValue = "")
+                ?.lowercase()
+                ?.takeIf { it == "ttf" || it == "otf" }
+                ?: "ttf"
+
+            val targetFile = File(fontsDir, "custom_font_${System.currentTimeMillis()}.$ext")
+            val copied = runCatching {
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    targetFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@runCatching false
+                true
+            }.getOrDefault(false)
+
+            if (!copied || !targetFile.exists() || targetFile.length() < 1024L) {
+                targetFile.delete()
+                return@withContext null
+            }
+
+            // Validate that Android can actually parse this font file before saving
+            val isValidFont = runCatching {
+                android.graphics.Typeface.createFromFile(targetFile) != null
+            }.getOrDefault(false)
+            if (!isValidFont) {
+                targetFile.delete()
+                return@withContext null
+            }
+
+            val current = loadStateSync()
+            current.settings.customFontPath?.let { oldPath ->
+                val oldFile = File(oldPath)
+                if (oldFile.exists() && oldFile.absolutePath != targetFile.absolutePath) {
+                    oldFile.delete()
+                }
+            }
+
+            val cleanName = displayName
+                ?.substringBeforeLast('.')
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: "Свой шрифт"
+
+            val updated = current.copy(
+                settings = current.settings.copy(
+                    fontId = "custom",
+                    customFontPath = targetFile.absolutePath,
+                    customFontName = cleanName
+                )
+            )
+            writeStateSync(updated)
+            updated
+        }
+    }
+
     private fun writeStateSync(state: LauncherState) {
         synchronized(FILE_LOCK) {
             val encoded = json.encodeToString(state)

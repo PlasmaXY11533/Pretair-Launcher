@@ -176,6 +176,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     wallpaperPath = null,
                     wallpaperDim = defaults.wallpaperDim,
                     iconScale = defaults.iconScale,
+                    fontScale = defaults.fontScale,
+                    fontId = defaults.fontId,
                     tintIconsWithAccent = defaults.tintIconsWithAccent,
                     useBannerCards = defaults.useBannerCards
                 )
@@ -571,6 +573,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val updated = repository.clearWallpaper()
             _uiState.update { it.copy(launcherState = updated) }
             postMessage("Обои сброшены")
+        }
+    }
+
+    fun setCustomFontFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val displayName = runCatching {
+                appContext.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()
+
+            val updated = repository.saveCustomFontFromUri(uri, displayName)
+            if (updated != null) {
+                _uiState.update { it.copy(launcherState = updated) }
+                postMessage("Шрифт «${updated.settings.customFontName ?: "Свой"}» применён")
+            } else {
+                postMessage("Не удалось загрузить файл шрифта (.ttf / .otf)")
+            }
         }
     }
 

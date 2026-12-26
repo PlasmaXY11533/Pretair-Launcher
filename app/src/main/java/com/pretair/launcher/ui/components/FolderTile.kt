@@ -415,8 +415,8 @@ fun FolderTile(
             Text(
                 text = folder.name,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = (14f * uiScale).coerceIn(12f, 18f).sp
+                    fontSize = (MaterialTheme.typography.labelLarge.fontSize.value * uiScale)
+                        .coerceIn(11f, 18f).sp
                 ),
                 color = PretairColors.TextPrimary,
                 maxLines = 2,

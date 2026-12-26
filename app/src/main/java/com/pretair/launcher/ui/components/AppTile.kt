@@ -378,8 +378,8 @@ fun AppTile(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Medium,
-                        fontSize = (14f * uiScale).coerceIn(12f, 18f).sp
+                        fontSize = (MaterialTheme.typography.labelLarge.fontSize.value * uiScale)
+                            .coerceIn(11f, 18f).sp
                     ),
                     color = PretairColors.TextPrimary,
                     maxLines = 2,

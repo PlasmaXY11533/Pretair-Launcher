@@ -17,17 +17,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pretair.launcher.R
 import com.pretair.launcher.data.LauncherSettings
 import com.pretair.launcher.data.UiStyle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeChild
+import java.io.File
 
 data class AccentPreset(
     val name: String,
@@ -199,60 +202,93 @@ fun Modifier.pretairSurface(
     }
 }
 
-private val PretairTypography = Typography(
-    headlineMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.3).sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.1).sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 21.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    labelMedium = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.2.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.4.sp
-    )
+val Ndot77FontFamily: FontFamily = FontFamily(
+    Font(resId = R.font.ndot_77, weight = FontWeight.Normal)
 )
+
+private fun resolveFontFamily(settings: LauncherSettings): FontFamily {
+    return when (settings.fontId) {
+        "system" -> FontFamily.SansSerif
+        "mono" -> FontFamily.Monospace
+        "custom" -> {
+            val file = settings.customFontPath?.let { File(it) }?.takeIf { it.exists() }
+            if (file != null) {
+                runCatching {
+                    FontFamily(android.graphics.Typeface.createFromFile(file))
+                }.getOrDefault(Ndot77FontFamily)
+            } else {
+                Ndot77FontFamily
+            }
+        }
+        else -> Ndot77FontFamily
+    }
+}
+
+private fun buildPretairTypography(fontFamily: FontFamily, fontScale: Float, isDotFont: Boolean): Typography {
+    // Dot-matrix fonts (like Ndot 77) have slightly larger visual x-height and wider glyphs,
+    // so we gently balance font size & letter-spacing while preserving crisp VR readability.
+    val baseFactor = (if (isDotFont) 0.94f else 1.0f) * fontScale.coerceIn(0.85f, 1.25f)
+    val trackBoost = if (isDotFont) 0.35f else 0f
+
+    return Typography(
+        headlineMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = if (isDotFont) FontWeight.Normal else FontWeight.Bold,
+            fontSize = (26f * baseFactor).sp,
+            lineHeight = (33f * baseFactor).sp,
+            letterSpacing = (trackBoost - 0.1f).sp
+        ),
+        titleLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = if (isDotFont) FontWeight.Normal else FontWeight.SemiBold,
+            fontSize = (20f * baseFactor).sp,
+            lineHeight = (27f * baseFactor).sp,
+            letterSpacing = trackBoost.sp
+        ),
+        titleMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = if (isDotFont) FontWeight.Normal else FontWeight.SemiBold,
+            fontSize = (16f * baseFactor).sp,
+            lineHeight = (22f * baseFactor).sp,
+            letterSpacing = trackBoost.sp
+        ),
+        bodyLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = (14.5f * baseFactor).sp,
+            lineHeight = (21f * baseFactor).sp,
+            letterSpacing = (trackBoost * 0.6f).sp
+        ),
+        bodyMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = (13.5f * baseFactor).sp,
+            lineHeight = (19.5f * baseFactor).sp,
+            letterSpacing = (trackBoost * 0.5f).sp
+        ),
+        labelLarge = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = if (isDotFont) FontWeight.Normal else FontWeight.Medium,
+            fontSize = (13.5f * baseFactor).sp,
+            lineHeight = (19f * baseFactor).sp,
+            letterSpacing = (trackBoost * 0.7f).sp
+        ),
+        labelMedium = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = if (isDotFont) FontWeight.Normal else FontWeight.Medium,
+            fontSize = (12f * baseFactor).sp,
+            lineHeight = (16.5f * baseFactor).sp,
+            letterSpacing = (0.2f + trackBoost * 0.6f).sp
+        ),
+        labelSmall = TextStyle(
+            fontFamily = fontFamily,
+            fontWeight = if (isDotFont) FontWeight.Normal else FontWeight.SemiBold,
+            fontSize = (10.5f * baseFactor).sp,
+            lineHeight = (14f * baseFactor).sp,
+            letterSpacing = (0.4f + trackBoost * 0.6f).sp
+        )
+    )
+}
 
 @Composable
 fun PretairTheme(
@@ -260,6 +296,13 @@ fun PretairTheme(
     hazeState: HazeState? = null,
     content: @Composable () -> Unit
 ) {
+    val fontFamily = remember(settings.fontId, settings.customFontPath) {
+        resolveFontFamily(settings)
+    }
+    val typography = remember(fontFamily, settings.fontScale, settings.fontId) {
+        val isDot = settings.fontId == "ndot77" || settings.fontId.isBlank()
+        buildPretairTypography(fontFamily, settings.fontScale, isDot)
+    }
     val appearance = remember(settings, hazeState) {
         val accent = Color(settings.accentColorHex)
         val baseBg = Color(settings.backgroundColorHex)
@@ -315,7 +358,7 @@ fun PretairTheme(
     CompositionLocalProvider(LocalPretairAppearance provides appearance) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = PretairTypography,
+            typography = typography,
             content = content
         )
     }

@@ -183,6 +183,7 @@ fun SettingsDialog(
     onImportBackup: (Uri) -> Unit,
     onPickWallpaper: (Uri) -> Unit,
     onClearWallpaper: () -> Unit,
+    onPickCustomFont: (Uri) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (UpdateInfo) -> Unit,
     onCancelUpdateDownload: () -> Unit,
@@ -214,6 +215,14 @@ fun SettingsDialog(
     ) { uri ->
         if (uri != null) {
             onPickWallpaper(uri)
+        }
+    }
+
+    val customFontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onPickCustomFont(uri)
         }
     }
 
@@ -465,6 +474,74 @@ fun SettingsDialog(
                                 onUpdateSettings { it.copy(iconScale = snapped) }
                             }
                         )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LabeledSliderRow(
+                            title = "Масштаб текста",
+                            valueText = "${(settings.fontScale * 100).roundToInt()}%",
+                            value = settings.fontScale,
+                            valueRange = 0.85f..1.25f,
+                            onValueChange = { v ->
+                                val snapped = (v * 20f).roundToInt() / 20f
+                                onUpdateSettings { it.copy(fontScale = snapped) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Text(
+                            text = "Шрифт интерфейса",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        val fontOptions = listOf(
+                            "ndot77" to "Ndot 77",
+                            "system" to "Системный",
+                            "mono" to "Моно",
+                            "custom" to (settings.customFontName?.take(14) ?: "Свой TTF")
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            fontOptions.forEach { (id, label) ->
+                                val selected = settings.fontId == id
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
+                                        .border(
+                                            if (selected) 1.5.dp else 1.dp,
+                                            if (selected) appearance.accent else appearance.tonalBorder,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            if (id == "custom") {
+                                                customFontPickerLauncher.launch(
+                                                    arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")
+                                                )
+                                            } else {
+                                                onUpdateSettings { it.copy(fontId = id) }
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (selected) appearance.accentBright else PretairColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
