@@ -60,7 +60,8 @@ class MetaStoreUpdateChecker(context: Context) {
 
     private val appContext = context.applicationContext
     private val json = Json { ignoreUnknownKeys = true }
-    private val cache = ConcurrentHashMap<String, MetaStoreAppUpdate?>()
+    private val cache = ConcurrentHashMap<String, MetaStoreAppUpdate>()
+    private val checkedPackages = ConcurrentHashMap.newKeySet<String>()
     private val semaphore = Semaphore(4)
 
     suspend fun checkUpdatesForApps(
@@ -101,7 +102,7 @@ class MetaStoreUpdateChecker(context: Context) {
     }
 
     private fun checkSingleApp(app: InstalledApp): MetaStoreAppUpdate? {
-        if (cache.containsKey(app.packageName)) {
+        if (checkedPackages.contains(app.packageName)) {
             return cache[app.packageName]
         }
 
@@ -137,7 +138,12 @@ class MetaStoreUpdateChecker(context: Context) {
             }
         }.getOrNull()
 
-        cache[app.packageName] = found
+        if (found != null) {
+            cache[app.packageName] = found
+        } else {
+            cache.remove(app.packageName)
+        }
+        checkedPackages.add(app.packageName)
         return found
     }
 

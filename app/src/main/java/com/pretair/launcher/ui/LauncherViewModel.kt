@@ -140,7 +140,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (pinnedInstalled.isEmpty()) return
 
         viewModelScope.launch {
-            val updates = metaStoreUpdateChecker.checkUpdatesForApps(pinnedInstalled)
+            val updates = runCatching {
+                metaStoreUpdateChecker.checkUpdatesForApps(pinnedInstalled)
+            }.getOrDefault(emptyMap())
             _uiState.update { it.copy(metaStoreUpdates = updates) }
         }
     }
