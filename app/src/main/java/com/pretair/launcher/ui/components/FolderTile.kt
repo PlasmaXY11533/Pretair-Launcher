@@ -548,6 +548,8 @@ fun FolderContentDialog(
     installedAppsMap: Map<String, InstalledApp>,
     metaStoreUpdates: Map<String, MetaStoreAppUpdate>,
     storeIconVersions: Map<String, Int> = emptyMap(),
+    dockPackages: List<String> = emptyList(),
+    onToggleDock: (String) -> Unit = {},
     resolveLabel: (PinnedApp) -> String,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
@@ -870,6 +872,8 @@ fun FolderContentDialog(
                                 onResetCustomIcon = { onResetAppCustomIcon(pinned) },
                                 metaStoreUpdate = metaStoreUpdates[pinned.packageName],
                                 onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
+                                isInDock = pinned.packageName in dockPackages,
+                                onToggleDock = { onToggleDock(pinned.packageName) },
                                 iconVersion = storeIconVersions[pinned.packageName] ?: 0,
                                 useHazeBackdrop = false,
                                 modifier = dragModifier

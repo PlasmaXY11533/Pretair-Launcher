@@ -919,6 +919,8 @@ fun HomeScreenContent(
             installedAppsMap = uiState.installedAppsMap,
             metaStoreUpdates = uiState.metaStoreUpdates,
             storeIconVersions = uiState.storeIconVersions,
+            dockPackages = uiState.launcherState.dockPackages,
+            onToggleDock = onToggleDockPackage,
             resolveLabel = uiState::resolveLabel,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
