@@ -630,19 +630,6 @@ fun HomeScreenContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .then(
-                                    if (isEditMode && draggingKey == null) {
-                                        Modifier.clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null
-                                        ) {
-                                            selectedAppForMovePkg = null
-                                            isEditMode = false
-                                        }
-                                    } else {
-                                        Modifier
-                                    }
-                                )
                         ) {
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(
@@ -793,8 +780,7 @@ fun HomeScreenContent(
                                             }
                                         },
                                         onEnterEditMode = {
-                                            isEditMode = !isEditMode
-                                            if (!isEditMode) selectedAppForMovePkg = null
+                                            isEditMode = true
                                         },
                                         modifier = folderDragMod
                                     )
@@ -940,8 +926,7 @@ fun HomeScreenContent(
                                             }
                                         },
                                         onEnterEditMode = {
-                                            isEditMode = !isEditMode
-                                            if (!isEditMode) selectedAppForMovePkg = null
+                                            isEditMode = true
                                         },
                                         onChangeCustomIcon = {
                                             iconPickerTargetPkg = pinned.packageName

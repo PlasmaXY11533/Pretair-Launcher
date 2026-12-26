@@ -254,22 +254,22 @@ fun AppTile(
                 borderWidth = borderWidth
             )
             .hoverable(interactionSource = interactionSource)
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    if (isEditMode) {
-                        onSelectForMove?.invoke()
-                    } else {
-                        onLaunch()
-                    }
-                },
-                onLongClick = {
-                    if (onEnterEditMode != null) {
-                        onEnterEditMode()
-                    } else {
-                        menuExpanded = true
-                    }
+            .then(
+                if (!isEditMode) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onLaunch,
+                        onLongClick = {
+                            if (onEnterEditMode != null) {
+                                onEnterEditMode()
+                            } else {
+                                menuExpanded = true
+                            }
+                        }
+                    )
+                } else {
+                    Modifier
                 }
             )
     ) {

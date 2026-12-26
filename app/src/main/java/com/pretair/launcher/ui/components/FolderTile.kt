@@ -207,18 +207,26 @@ fun FolderTile(
                 }
             )
             .hoverable(interactionSource = interactionSource)
-            .combinedClickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = {
-                    when {
-                        isDropTargetActive && onDropSelectedApp != null -> onDropSelectedApp()
-                        !isEditMode -> onOpen()
-                    }
-                },
-                onLongClick = {
-                    if (onEnterEditMode != null) onEnterEditMode()
-                    else menuExpanded = true
+            .then(
+                if (!isEditMode || isDropTargetActive) {
+                    Modifier.combinedClickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = {
+                            when {
+                                isDropTargetActive && onDropSelectedApp != null -> onDropSelectedApp()
+                                !isEditMode -> onOpen()
+                            }
+                        },
+                        onLongClick = {
+                            if (!isEditMode) {
+                                if (onEnterEditMode != null) onEnterEditMode()
+                                else menuExpanded = true
+                            }
+                        }
+                    )
+                } else {
+                    Modifier
                 }
             )
     ) {
@@ -867,7 +875,7 @@ fun FolderContentDialog(
                                 customIconPath = pinned.customIconPath,
                                 useBannerCard = useBannerCards,
                                 isEditMode = isEditMode,
-                                onEnterEditMode = { isEditMode = !isEditMode },
+                                onEnterEditMode = { isEditMode = true },
                                 onChangeCustomIcon = { onChangeAppCustomIcon(pinned) },
                                 onResetCustomIcon = { onResetAppCustomIcon(pinned) },
                                 metaStoreUpdate = metaStoreUpdates[pinned.packageName],
