@@ -224,9 +224,9 @@ fun HomeScreenContent(
     var homeQuery by remember { mutableStateOf("") }
     var quickFilter by remember { mutableStateOf(HomeQuickFilter.ALL) }
 
-    LaunchedEffect(uiState.snackbarMessage) {
+    LaunchedEffect(uiState.snackbarMessage, showSettingsDialog) {
         val msg = uiState.snackbarMessage
-        if (msg != null) {
+        if (msg != null && !showSettingsDialog) {
             snackbarHostState.showSnackbar(msg)
             onClearMessage()
         }
@@ -465,6 +465,7 @@ fun HomeScreenContent(
         AppPickerDialog(
             installedApps = uiState.installedApps,
             currentlyPinnedPackages = uiState.launcherState.pinnedApps.map { it.packageName }.toSet(),
+            showSystemProcesses = settings.showSystemProcesses,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             onDismiss = { showAppPicker = false },
@@ -482,13 +483,20 @@ fun HomeScreenContent(
             installedApps = uiState.installedApps,
             hasOverlayPermission = uiState.hasOverlayPermission,
             isAccessibilityEnabled = uiState.isAccessibilityEnabled,
-            isCheckingUpdates = uiState.updateState is UpdateBannerState.Checking,
+            updateState = uiState.updateState,
+            snackbarMessage = uiState.snackbarMessage,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             onUpdateSettings = onUpdateSettings,
             onPickWallpaper = onPickWallpaper,
             onClearWallpaper = onClearWallpaper,
             onCheckForUpdates = onCheckForUpdates,
+            onDownloadUpdate = onDownloadUpdate,
+            onCancelUpdateDownload = onCancelUpdateDownload,
+            onInstallUpdate = onInstallUpdate,
+            onOpenInstallPermission = onOpenInstallPermission,
+            onDismissUpdateBanner = onDismissUpdateBanner,
+            onClearSnackbar = onClearMessage,
             onRefreshPermissions = onRefreshPermissions,
             onNotifyCopied = { onNotify("ADB-команды скопированы в буфер обмена") },
             onDismiss = { showSettingsDialog = false }
@@ -602,13 +610,14 @@ fun HomeScreenContent(
 }
 
 @Composable
-private fun UpdateNotificationBanner(
+internal fun UpdateNotificationBanner(
     state: UpdateBannerState,
     onDownload: (UpdateInfo) -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: (UpdateInfo, File) -> Unit,
     onOpenInstallPermission: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    useHazeBackdrop: Boolean = true
 ) {
     val appearance = LocalPretairAppearance.current
     val visible = state != UpdateBannerState.Hidden && state != UpdateBannerState.Checking
@@ -628,7 +637,7 @@ private fun UpdateNotificationBanner(
                     shape = bannerShape,
                     isHovered = false,
                     isAccentTinted = true,
-                    useHazeBackdrop = true,
+                    useHazeBackdrop = useHazeBackdrop,
                     borderWidth = 1.5.dp
                 )
                 .padding(horizontal = 18.dp, vertical = 12.dp),

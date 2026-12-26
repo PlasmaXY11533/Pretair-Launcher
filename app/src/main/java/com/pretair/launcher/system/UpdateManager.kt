@@ -38,7 +38,6 @@ private data class GitHubReleaseDto(
     @SerialName("name") val name: String = "",
     @SerialName("body") val body: String = "",
     @SerialName("draft") val draft: Boolean = false,
-    @SerialName("prerelease") val prerelease: Boolean = false,
     @SerialName("assets") val assets: List<GitHubAssetDto> = emptyList()
 )
 
@@ -54,51 +53,122 @@ class UpdateManager(context: Context) {
     private val appContext = context.applicationContext
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * Checks latest GitHub release without hitting api.github.com rate limits (HTTP 403 on shared VPNs).
+     * Uses github.com/<repo>/releases/latest redirect + expanded_assets HTML fragment,
+     * with api.github.com as optional secondary fallback.
+     */
     suspend fun checkForUpdate(
         currentVersion: String = BuildConfig.VERSION_NAME
     ): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
-        runCatching {
-            val apiUrl = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest"
-            val connection = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "PretairLauncher/$currentVersion")
+        val webResult = runCatching { checkViaWebRedirect(currentVersion) }
+        if (webResult.isSuccess) {
+            return@withContext webResult
+        }
+        runCatching { checkViaGitHubApi(currentVersion) }
+    }
+
+    private fun checkViaWebRedirect(currentVersion: String): UpdateInfo? {
+        val latestUrl = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/latest"
+        val conn = (URL(latestUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = false
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) PretairLauncher/$currentVersion")
+        }
+
+        val location = try {
+            val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_NOT_FOUND) return null
+            if (code !in 300..399) {
+                error("Неожиданный ответ GitHub ($code)")
             }
+            conn.getHeaderField("Location") ?: error("Нет заголовка Location")
+        } finally {
+            conn.disconnect()
+        }
 
-            try {
-                val code = connection.responseCode
-                if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                    return@runCatching null
-                }
-                if (code !in 200..299) {
-                    error("GitHub API вернул код $code")
-                }
+        // Location example: https://github.com/PlasmaXY11533/Pretair-Launcher/releases/tag/v1.1.0
+        val tagName = location.substringAfter("/releases/tag/", missingDelimiterValue = "")
+            .substringBefore('?')
+            .substringBefore('#')
+            .trim()
+        if (tagName.isBlank()) return null
 
-                val bodyText = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val release = json.decodeFromString<GitHubReleaseDto>(bodyText)
-                if (release.draft || release.tagName.isBlank()) return@runCatching null
+        val remoteVersion = normalizeVersion(tagName)
+        if (!isNewerVersion(remoteVersion, currentVersion)) {
+            return null
+        }
 
-                val remoteVersion = normalizeVersion(release.tagName)
-                if (!isNewerVersion(remoteVersion, currentVersion)) {
-                    return@runCatching null
-                }
+        val apkDownloadUrl = findApkDownloadUrlFromExpandedAssets(tagName, currentVersion)
+            ?: "https://github.com/${BuildConfig.GITHUB_REPO}/releases/download/$tagName/Pretair-Launcher-$tagName.apk"
 
-                val apkAsset = release.assets.firstOrNull { asset ->
-                    asset.name.endsWith(".apk", ignoreCase = true) && asset.browserDownloadUrl.isNotBlank()
-                } ?: return@runCatching null
+        return UpdateInfo(
+            versionName = remoteVersion,
+            tagName = tagName,
+            releaseNotes = "Новая версия Pretair Launcher v$remoteVersion",
+            apkDownloadUrl = apkDownloadUrl,
+            apkSizeBytes = 0L
+        )
+    }
 
-                UpdateInfo(
-                    versionName = remoteVersion,
-                    tagName = release.tagName,
-                    releaseNotes = release.body.trim(),
-                    apkDownloadUrl = apkAsset.browserDownloadUrl,
-                    apkSizeBytes = apkAsset.size
-                )
-            } finally {
-                connection.disconnect()
-            }
+    private fun findApkDownloadUrlFromExpandedAssets(tagName: String, currentVersion: String): String? {
+        val assetsUrl = "https://github.com/${BuildConfig.GITHUB_REPO}/releases/expanded_assets/$tagName"
+        val conn = (URL(assetsUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) PretairLauncher/$currentVersion")
+        }
+
+        return try {
+            if (conn.responseCode !in 200..299) return null
+            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val regex = Regex("""/${Regex.escape(BuildConfig.GITHUB_REPO)}/releases/download/[^"'\s<>]+\.apk""", RegexOption.IGNORE_CASE)
+            val match = regex.find(html)?.value ?: return null
+            "https://github.com$match"
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun checkViaGitHubApi(currentVersion: String): UpdateInfo? {
+        val apiUrl = "https://api.github.com/repos/${BuildConfig.GITHUB_REPO}/releases/latest"
+        val connection = (URL(apiUrl).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("User-Agent", "PretairLauncher/$currentVersion")
+        }
+
+        return try {
+            val code = connection.responseCode
+            if (code == HttpURLConnection.HTTP_NOT_FOUND) return null
+            if (code !in 200..299) error("GitHub API вернул код $code")
+
+            val bodyText = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val release = json.decodeFromString<GitHubReleaseDto>(bodyText)
+            if (release.draft || release.tagName.isBlank()) return null
+
+            val remoteVersion = normalizeVersion(release.tagName)
+            if (!isNewerVersion(remoteVersion, currentVersion)) return null
+
+            val apkAsset = release.assets.firstOrNull { asset ->
+                asset.name.endsWith(".apk", ignoreCase = true) && asset.browserDownloadUrl.isNotBlank()
+            } ?: return null
+
+            UpdateInfo(
+                versionName = remoteVersion,
+                tagName = release.tagName,
+                releaseNotes = release.body.trim(),
+                apkDownloadUrl = apkAsset.browserDownloadUrl,
+                apkSizeBytes = apkAsset.size
+            )
+        } finally {
+            connection.disconnect()
         }
     }
 
@@ -199,10 +269,10 @@ class UpdateManager(context: Context) {
         var currentUrl = startUrl
         repeat(maxRedirects) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = DOWNLOAD_READ_TIMEOUT_MS
-                setRequestProperty("User-Agent", "PretairLauncher/${BuildConfig.VERSION_NAME}")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) PretairLauncher/${BuildConfig.VERSION_NAME}")
             }
             val code = conn.responseCode
             if (code in 300..399) {

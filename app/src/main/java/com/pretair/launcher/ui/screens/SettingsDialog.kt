@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,11 +63,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +96,8 @@ import com.pretair.launcher.BuildConfig
 import com.pretair.launcher.data.InstalledApp
 import com.pretair.launcher.data.LauncherSettings
 import com.pretair.launcher.data.UiStyle
+import com.pretair.launcher.system.UpdateInfo
+import com.pretair.launcher.ui.UpdateBannerState
 import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.PretairColors
@@ -98,7 +105,7 @@ import java.io.File
 import kotlin.math.roundToInt
 
 private val ADB_CHEATSHEET = """
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r Pretair-Launcher-v${BuildConfig.VERSION_NAME}.apk
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
 adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
 """.trimIndent()
@@ -109,13 +116,20 @@ fun SettingsDialog(
     installedApps: List<InstalledApp>,
     hasOverlayPermission: Boolean,
     isAccessibilityEnabled: Boolean,
-    isCheckingUpdates: Boolean,
+    updateState: UpdateBannerState,
+    snackbarMessage: String?,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onPickWallpaper: (Uri) -> Unit,
     onClearWallpaper: () -> Unit,
     onCheckForUpdates: () -> Unit,
+    onDownloadUpdate: (UpdateInfo) -> Unit,
+    onCancelUpdateDownload: () -> Unit,
+    onInstallUpdate: (UpdateInfo, File) -> Unit,
+    onOpenInstallPermission: () -> Unit,
+    onDismissUpdateBanner: () -> Unit,
+    onClearSnackbar: () -> Unit,
     onRefreshPermissions: () -> Unit,
     onNotifyCopied: () -> Unit,
     onDismiss: () -> Unit
@@ -124,6 +138,15 @@ fun SettingsDialog(
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     var showTriggerPicker by remember { mutableStateOf(false) }
+    val dialogSnackbarHostState = remember { SnackbarHostState() }
+    val isCheckingUpdates = updateState is UpdateBannerState.Checking
+
+    LaunchedEffect(snackbarMessage) {
+        if (snackbarMessage != null) {
+            dialogSnackbarHostState.showSnackbar(snackbarMessage)
+            onClearSnackbar()
+        }
+    }
 
     val wallpaperPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -155,11 +178,12 @@ fun SettingsDialog(
             color = appearance.tonalBackground,
             tonalElevation = 0.dp
         ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .border(1.dp, appearance.tonalBorder, RoundedCornerShape(28.dp))
             ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                 // Header
                 Row(
                     modifier = Modifier
@@ -197,6 +221,20 @@ fun SettingsDialog(
                 }
 
                 HorizontalDivider(color = PretairColors.BorderSubtle)
+
+                // Update banner rendered ABOVE settings content so it's never hidden behind the dialog
+                if (updateState != UpdateBannerState.Hidden && updateState != UpdateBannerState.Checking) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    UpdateNotificationBanner(
+                        state = updateState,
+                        onDownload = onDownloadUpdate,
+                        onCancelDownload = onCancelUpdateDownload,
+                        onInstall = onInstallUpdate,
+                        onOpenInstallPermission = onOpenInstallPermission,
+                        onDismiss = onDismissUpdateBanner,
+                        useHazeBackdrop = false
+                    )
+                }
 
                 // Body
                 Column(
@@ -558,7 +596,22 @@ fun SettingsDialog(
                         )
                     }
 
-                    // Section 4: Updates & About
+                    // Section 4: Advanced / Special Extensions
+                    SettingsSectionCard(
+                        title = "Специальные расширения",
+                        icon = Icons.Rounded.Tune
+                    ) {
+                        SettingSwitchRow(
+                            title = "Показывать системные процессы",
+                            subtitle = "Добавляет отдельную вкладку «Системные процессы» в окне добавления приложений (скрытые службы Horizon OS и Android)",
+                            checked = settings.showSystemProcesses,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(showSystemProcesses = enabled) }
+                            }
+                        )
+                    }
+
+                    // Section 5: Updates & About
                     SettingsSectionCard(
                         title = "Обновления (GitHub Releases)",
                         icon = Icons.Rounded.SystemUpdate
@@ -650,6 +703,22 @@ fun SettingsDialog(
                             )
                         }
                     }
+                }
+                }
+
+                // Floating snackbar ABOVE the settings dialog window
+                SnackbarHost(
+                    hostState = dialogSnackbarHostState,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 14.dp, start = 24.dp, end = 24.dp)
+                ) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = appearance.tonalSurfaceHover,
+                        contentColor = PretairColors.TextPrimary,
+                        shape = RoundedCornerShape(14.dp)
+                    )
                 }
             }
         }

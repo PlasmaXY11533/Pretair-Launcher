@@ -31,6 +31,7 @@ class AppScanner(context: Context) {
         val infoMatches = queryActivitiesForCategory(Intent.CATEGORY_INFO)
 
         val vrPackages = vrMatches.mapNotNull { it.activityInfo?.packageName }.toMutableSet()
+        val launcherPackages = launcherMatches.mapNotNull { it.activityInfo?.packageName }.toSet()
         val combinedByPackage = linkedMapOf<String, ResolveInfo>()
 
         for (info in vrMatches + launcherMatches + infoMatches) {
@@ -57,11 +58,18 @@ class AppScanner(context: Context) {
                 }.getOrNull().takeUnless { it.isNullOrBlank() }
                 ?: pkg
 
+            val isSystemProcess = isSystem && isInternalSystemProcess(
+                packageName = pkg,
+                label = label,
+                hasLauncherCategory = pkg in launcherPackages
+            )
+
             InstalledApp(
                 packageName = pkg,
                 label = label,
                 isSystemApp = isSystem,
-                isVrApp = isVr
+                isVrApp = isVr,
+                isSystemProcess = isSystemProcess
             )
         }.sortedBy { it.label.lowercase() }
     }
@@ -181,8 +189,86 @@ class AppScanner(context: Context) {
         return bitmap
     }
 
+    private fun isInternalSystemProcess(
+        packageName: String,
+        label: String,
+        hasLauncherCategory: Boolean
+    ): Boolean {
+        val pkgLower = packageName.lowercase()
+        val labelLower = label.lowercase().trim()
+
+        // Explicit user-facing Quest preinstalled apps that should always stay in main tabs
+        if (pkgLower in USER_FACING_SYSTEM_PACKAGES) return false
+
+        // Labels that look like raw Java package/class names (e.g. com.oculus.os.clearactivity, com.unity3d.player...)
+        if (labelLower.startsWith("com.") ||
+            labelLower.startsWith("org.") ||
+            labelLower.startsWith("android.") ||
+            labelLower.startsWith("meta.") ||
+            labelLower.startsWith("oculus.") ||
+            labelLower == pkgLower
+        ) {
+            return true
+        }
+
+        // Known internal Horizon OS / Android system services & helper activities
+        if (INTERNAL_SYSTEM_PREFIXES.any { pkgLower.startsWith(it) } ||
+            pkgLower in INTERNAL_SYSTEM_EXACT
+        ) {
+            return true
+        }
+
+        // System apps that don't expose CATEGORY_LAUNCHER (only CATEGORY_INFO or hidden VR services)
+        if (!hasLauncherCategory && (pkgLower.startsWith("com.oculus.") || pkgLower.startsWith("com.meta.") || pkgLower.startsWith("com.android."))) {
+            return true
+        }
+
+        return false
+    }
+
     companion object {
         const val CATEGORY_OCULUS_VR = "com.oculus.intent.category.VR"
         private const val ICON_SIZE_PX = 144
+
+        private val USER_FACING_SYSTEM_PACKAGES = setOf(
+            "com.oculus.browser",
+            "com.meta.curio.toybox",
+            "com.oculus.tv",
+            "com.oculus.store",
+            "com.oculus.explore",
+            "com.oculus.gallery",
+            "com.oculus.firststeps",
+            "com.oculus.firstcontact",
+            "com.oculus.handsfirst"
+        )
+
+        private val INTERNAL_SYSTEM_PREFIXES = listOf(
+            "com.oculus.os.",
+            "com.oculus.system",
+            "com.oculus.shell",
+            "com.oculus.identity",
+            "com.oculus.guardian",
+            "com.oculus.presence",
+            "com.oculus.updater",
+            "com.oculus.horizon",
+            "com.oculus.vrshell",
+            "com.oculus.ocms",
+            "com.oculus.nux",
+            "com.oculus.telemetry",
+            "com.meta.hyperscapehmdcapture",
+            "com.android.providers.",
+            "com.android.internal.",
+            "com.android.systemui",
+            "com.qualcomm."
+        )
+
+        private val INTERNAL_SYSTEM_EXACT = setOf(
+            "com.oculus.accountscenter",
+            "com.oculus.socialplatform",
+            "com.oculus.metacam",
+            "com.oculus.assistant",
+            "com.oculus.userserver2",
+            "com.oculus.companion.server"
+        )
     }
 }

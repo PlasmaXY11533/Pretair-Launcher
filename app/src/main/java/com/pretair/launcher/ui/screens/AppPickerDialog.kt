@@ -66,13 +66,15 @@ import com.pretair.launcher.ui.theme.PretairColors
 private enum class AppFilterTab(val label: String) {
     ALL("Все"),
     USER_UNKNOWN("Пользовательские / Unknown Sources"),
-    VR("VR")
+    VR("VR"),
+    SYSTEM_PROCESSES("Системные процессы")
 }
 
 @Composable
 fun AppPickerDialog(
     installedApps: List<InstalledApp>,
     currentlyPinnedPackages: Set<String>,
+    showSystemProcesses: Boolean,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onDismiss: () -> Unit,
@@ -85,11 +87,21 @@ fun AppPickerDialog(
         mutableStateOf(currentlyPinnedPackages)
     }
 
+    val visibleTabs = remember(showSystemProcesses) {
+        if (showSystemProcesses) {
+            AppFilterTab.entries
+        } else {
+            listOf(AppFilterTab.ALL, AppFilterTab.USER_UNKNOWN, AppFilterTab.VR)
+        }
+    }
+
     val counts = remember(installedApps) {
+        val regularApps = installedApps.filterNot { it.isSystemProcess }
         mapOf(
-            AppFilterTab.ALL to installedApps.size,
-            AppFilterTab.USER_UNKNOWN to installedApps.count { !it.isSystemApp },
-            AppFilterTab.VR to installedApps.count { it.isVrApp }
+            AppFilterTab.ALL to regularApps.size,
+            AppFilterTab.USER_UNKNOWN to regularApps.count { !it.isSystemApp },
+            AppFilterTab.VR to regularApps.count { it.isVrApp },
+            AppFilterTab.SYSTEM_PROCESSES to installedApps.count { it.isSystemProcess }
         )
     }
 
@@ -97,9 +109,10 @@ fun AppPickerDialog(
         val query = searchQuery.trim().lowercase()
         installedApps.filter { app ->
             val matchesFilter = when (selectedFilter) {
-                AppFilterTab.ALL -> true
-                AppFilterTab.USER_UNKNOWN -> !app.isSystemApp
-                AppFilterTab.VR -> app.isVrApp
+                AppFilterTab.ALL -> !app.isSystemProcess
+                AppFilterTab.USER_UNKNOWN -> !app.isSystemApp && !app.isSystemProcess
+                AppFilterTab.VR -> app.isVrApp && !app.isSystemProcess
+                AppFilterTab.SYSTEM_PROCESSES -> app.isSystemProcess
             }
             val matchesQuery = query.isEmpty() ||
                 app.label.lowercase().contains(query) ||
@@ -217,7 +230,7 @@ fun AppPickerDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AppFilterTab.entries.forEach { tab ->
+                        visibleTabs.forEach { tab ->
                             FilterPillChip(
                                 label = tab.label,
                                 count = counts[tab] ?: 0,

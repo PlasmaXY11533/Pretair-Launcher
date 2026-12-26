@@ -41,12 +41,14 @@ data class LauncherSettings(
     val surfaceOpacity: Float = 0.92f,
     val glassBlurDp: Float = 22f,
     val wallpaperPath: String? = null,
-    val wallpaperDim: Float = 0.45f
+    val wallpaperDim: Float = 0.45f,
+    val showSystemProcesses: Boolean = false
 )
 
 data class InstalledApp(
     val packageName: String,
     val label: String,
     val isSystemApp: Boolean,
-    val isVrApp: Boolean
+    val isVrApp: Boolean,
+    val isSystemProcess: Boolean = false
 )
