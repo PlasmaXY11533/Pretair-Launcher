@@ -26,12 +26,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,10 +63,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.pretair.launcher.system.MetaStoreAppUpdate
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.PretairColors
 import com.pretair.launcher.ui.theme.pretairSurface
+import java.io.File
 
 @Composable
 fun AppIconImage(
@@ -123,6 +129,14 @@ fun AppTile(
     onRemoveFromFolder: () -> Unit,
     onRename: () -> Unit,
     onUnpin: () -> Unit,
+    customIconPath: String? = null,
+    useBannerCard: Boolean = false,
+    canMoveLeft: Boolean = false,
+    canMoveRight: Boolean = false,
+    onMoveLeft: (() -> Unit)? = null,
+    onMoveRight: (() -> Unit)? = null,
+    onChangeCustomIcon: (() -> Unit)? = null,
+    onResetCustomIcon: (() -> Unit)? = null,
     metaStoreUpdate: MetaStoreAppUpdate? = null,
     onOpenMetaStoreUpdate: ((String) -> Unit)? = null,
     useHazeBackdrop: Boolean = true,
@@ -147,9 +161,12 @@ fun AppTile(
     )
 
     val tileShape = RoundedCornerShape((22f * uiScale).dp)
-    val tileHeight = (166f * uiScale).dp
+    val tileHeight = if (useBannerCard) (148f * uiScale).dp else (166f * uiScale).dp
     val iconSize = (68f * uiScale).dp
     val iconCorner = (18f * uiScale).dp
+    val customIconFile = remember(customIconPath) {
+        customIconPath?.let { File(it) }?.takeIf { it.exists() }
+    }
 
     Box(
         modifier = modifier
@@ -175,6 +192,127 @@ fun AppTile(
                 onLongClick = { menuExpanded = true }
             )
     ) {
+        if (useBannerCard) {
+            if (customIconFile != null) {
+                AsyncImage(
+                    model = customIconFile,
+                    contentDescription = label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = 26.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppIconImage(
+                        packageName = packageName,
+                        label = label,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
+                        size = (64f * uiScale).dp,
+                        cornerRadius = (16f * uiScale).dp
+                    )
+                }
+            }
+
+            // Bottom gradient scrim + title for wide 16:9 banner card
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Black.copy(alpha = 0.15f),
+                            0.48f to Color.Transparent,
+                            1.0f to Color.Black.copy(alpha = 0.84f)
+                        )
+                    )
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (15f * uiScale).coerceIn(13f, 19f).sp
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = (14f * uiScale).dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(contentAlignment = Alignment.Center) {
+                    if (isHovered) {
+                        Box(
+                            modifier = Modifier
+                                .size(iconSize + 14.dp)
+                                .clip(RoundedCornerShape(iconCorner + 4.dp))
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            appearance.accent.copy(alpha = 0.32f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                    }
+                    if (customIconFile != null) {
+                        AsyncImage(
+                            model = customIconFile,
+                            contentDescription = label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(iconSize)
+                                .clip(RoundedCornerShape(iconCorner))
+                                .border(
+                                    width = 1.dp,
+                                    color = Color.White.copy(alpha = if (appearance.isLiquidGlass) 0.24f else 0.10f),
+                                    shape = RoundedCornerShape(iconCorner)
+                                )
+                        )
+                    } else {
+                        AppIconImage(
+                            packageName = packageName,
+                            label = label,
+                            getCachedIcon = getCachedIcon,
+                            loadIcon = loadIcon,
+                            size = iconSize,
+                            cornerRadius = iconCorner,
+                            modifier = Modifier.border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = if (appearance.isLiquidGlass) 0.24f else 0.10f),
+                                shape = RoundedCornerShape(iconCorner)
+                            )
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height((11f * uiScale).dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = (14f * uiScale).coerceIn(12f, 18f).sp
+                    ),
+                    color = PretairColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
         if (isVrApp || metaStoreUpdate != null) {
             Row(
                 modifier = Modifier
@@ -300,6 +438,54 @@ fun AppTile(
                         }
                     )
                 }
+                if (canMoveLeft && onMoveLeft != null) {
+                    DropdownMenuItem(
+                        text = { Text("Сдвинуть влево", color = PretairColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = PretairColors.TextSecondary)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onMoveLeft()
+                        }
+                    )
+                }
+                if (canMoveRight && onMoveRight != null) {
+                    DropdownMenuItem(
+                        text = { Text("Сдвинуть вправо", color = PretairColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = PretairColors.TextSecondary)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onMoveRight()
+                        }
+                    )
+                }
+                if (onChangeCustomIcon != null) {
+                    DropdownMenuItem(
+                        text = { Text("Сменить иконку / баннер", color = PretairColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Image, null, tint = appearance.accent)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onChangeCustomIcon()
+                        }
+                    )
+                }
+                if (customIconFile != null && onResetCustomIcon != null) {
+                    DropdownMenuItem(
+                        text = { Text("Сбросить иконку", color = PretairColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Restore, null, tint = PretairColors.TextSecondary)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onResetCustomIcon()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Переименовать", color = PretairColors.TextPrimary) },
                     leadingIcon = {
@@ -329,58 +515,6 @@ fun AppTile(
                     }
                 )
             }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = (14f * uiScale).dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Box(contentAlignment = Alignment.Center) {
-                if (isHovered) {
-                    Box(
-                        modifier = Modifier
-                            .size(iconSize + 14.dp)
-                            .clip(RoundedCornerShape(iconCorner + 4.dp))
-                            .background(
-                                Brush.radialGradient(
-                                    colors = listOf(
-                                        appearance.accent.copy(alpha = 0.32f),
-                                        Color.Transparent
-                                    )
-                                )
-                            )
-                    )
-                }
-                AppIconImage(
-                    packageName = packageName,
-                    label = label,
-                    getCachedIcon = getCachedIcon,
-                    loadIcon = loadIcon,
-                    size = iconSize,
-                    cornerRadius = iconCorner,
-                    modifier = Modifier.border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = if (appearance.isLiquidGlass) 0.24f else 0.10f),
-                        shape = RoundedCornerShape(iconCorner)
-                    )
-                )
-            }
-            Spacer(modifier = Modifier.height((11f * uiScale).dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Medium,
-                    fontSize = (14f * uiScale).coerceIn(12f, 18f).sp
-                ),
-                color = PretairColors.TextPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
         }
     }
 }

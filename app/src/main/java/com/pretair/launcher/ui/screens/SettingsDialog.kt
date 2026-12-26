@@ -40,17 +40,21 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -124,6 +128,9 @@ fun SettingsDialog(
     loadIcon: suspend (String) -> ImageBitmap?,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onResetAppearance: () -> Unit,
+    onResetSessionTimer: () -> Unit,
+    onExportBackup: (Uri) -> Unit,
+    onImportBackup: (Uri) -> Unit,
     onPickWallpaper: (Uri) -> Unit,
     onClearWallpaper: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -156,6 +163,22 @@ fun SettingsDialog(
     ) { uri ->
         if (uri != null) {
             onPickWallpaper(uri)
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            onExportBackup(uri)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportBackup(uri)
         }
     }
 
@@ -394,6 +417,20 @@ fun SettingsDialog(
                                 }
                             )
                         }
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 14.dp)
+                        )
+
+                        SettingSwitchRow(
+                            title = "Широкие карточки-баннеры (16:9)",
+                            subtitle = "Отображает игры в виде широких обложек; для каждой игры можно поставить свою картинку в меню ⋮",
+                            checked = settings.useBannerCards,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(useBannerCards = enabled) }
+                            }
+                        )
 
                         HorizontalDivider(
                             color = PretairColors.BorderSubtle,
@@ -656,6 +693,130 @@ fun SettingsDialog(
                                 onUpdateSettings { it.copy(showSystemProcesses = enabled) }
                             }
                         )
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Timer,
+                                contentDescription = null,
+                                tint = appearance.accent,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Таймер игровой сессии (напоминание об отдыхе)",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = PretairColors.TextPrimary
+                                )
+                                Text(
+                                    text = "Показывает время в шлеме в шапке и напоминает сделать перерыв",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PretairColors.TextSecondary
+                                )
+                            }
+                            if (settings.sessionReminderMinutes > 0) {
+                                OutlinedButton(
+                                    onClick = onResetSessionTimer,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.height(42.dp)
+                                ) {
+                                    Text("Сбросить", color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val timerPresets = listOf(0 to "Выкл", 30 to "30м", 45 to "45м", 60 to "60м", 90 to "90м", 120 to "120м")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            timerPresets.forEach { (minutes, label) ->
+                                val selected = settings.sessionReminderMinutes == minutes
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
+                                        .border(
+                                            if (selected) 1.5.dp else 1.dp,
+                                            if (selected) appearance.accent else appearance.tonalBorder,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            onUpdateSettings { it.copy(sessionReminderMinutes = minutes) }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) appearance.accentBright else PretairColors.TextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Section 4.5: Backup & Restore JSON
+                    SettingsSectionCard(
+                        title = "Резервная копия (JSON)",
+                        icon = Icons.Rounded.Save
+                    ) {
+                        Text(
+                            text = "Сохраните все папки, закреплённые приложения и настройки интерфейса в один JSON-файл — удобно при сбросе или переносе на другой шлем.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = PretairColors.TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = { exportBackupLauncher.launch("pretair-backup.json") },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appearance.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Экспорт в JSON")
+                            }
+                            OutlinedButton(
+                                onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = PretairColors.TextPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Импорт из JSON", color = PretairColors.TextPrimary)
+                            }
+                        }
                     }
 
                     // Section 5: Updates & About

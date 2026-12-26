@@ -28,6 +28,7 @@ data class PinnedApp(
     val packageName: String,
     val folderId: String? = null,
     val customLabel: String? = null,
+    val customIconPath: String? = null,
     val sortOrder: Int
 )
 
@@ -44,6 +45,8 @@ data class LauncherSettings(
     val glassBlurDp: Float = 22f,
     val wallpaperPath: String? = null,
     val wallpaperDim: Float = 0.45f,
+    val useBannerCards: Boolean = false,
+    val sessionReminderMinutes: Int = 0,
     val showSystemProcesses: Boolean = false
 )
 

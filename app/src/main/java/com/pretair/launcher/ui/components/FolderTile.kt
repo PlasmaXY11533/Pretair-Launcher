@@ -28,10 +28,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -86,6 +88,11 @@ fun FolderTile(
     onOpen: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
+    useBannerHeight: Boolean = false,
+    canMoveLeft: Boolean = false,
+    canMoveRight: Boolean = false,
+    onMoveLeft: (() -> Unit)? = null,
+    onMoveRight: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalPretairAppearance.current
@@ -107,7 +114,7 @@ fun FolderTile(
     )
 
     val tileShape = RoundedCornerShape((22f * uiScale).dp)
-    val tileHeight = (166f * uiScale).dp
+    val tileHeight = if (useBannerHeight) (148f * uiScale).dp else (166f * uiScale).dp
     val previewBoxSize = (68f * uiScale).dp
     val miniSlotSize = (24f * uiScale).dp
     val previewApps = remember(appsInFolder) { appsInFolder.take(4) }
@@ -187,6 +194,30 @@ fun FolderTile(
                 onDismissRequest = { menuExpanded = false },
                 containerColor = appearance.tonalSurfaceElevated
             ) {
+                if (canMoveLeft && onMoveLeft != null) {
+                    DropdownMenuItem(
+                        text = { Text("Сдвинуть влево", color = PretairColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, tint = PretairColors.TextSecondary)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onMoveLeft()
+                        }
+                    )
+                }
+                if (canMoveRight && onMoveRight != null) {
+                    DropdownMenuItem(
+                        text = { Text("Сдвинуть вправо", color = PretairColors.TextPrimary) },
+                        leadingIcon = {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = PretairColors.TextSecondary)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onMoveRight()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Переименовать", color = PretairColors.TextPrimary) },
                     leadingIcon = {
@@ -330,7 +361,11 @@ fun FolderContentDialog(
     onMoveApp: (PinnedApp) -> Unit,
     onRemoveAppFromFolder: (PinnedApp) -> Unit,
     onRenameApp: (PinnedApp) -> Unit,
-    onUnpinApp: (PinnedApp) -> Unit
+    onUnpinApp: (PinnedApp) -> Unit,
+    useBannerCards: Boolean = false,
+    onMoveAppOrder: (String, Int) -> Unit = { _, _ -> },
+    onChangeAppCustomIcon: (PinnedApp) -> Unit = {},
+    onResetAppCustomIcon: (PinnedApp) -> Unit = {}
 ) {
     val appearance = LocalPretairAppearance.current
 
@@ -502,13 +537,15 @@ fun FolderContentDialog(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = (148f * appearance.uiScale).dp),
+                        columns = GridCells.Adaptive(
+                            minSize = (if (useBannerCards) 230f else 148f).times(appearance.uiScale).dp
+                        ),
                         contentPadding = PaddingValues(20.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(appsInFolder, key = { it.packageName }) { pinned ->
+                        itemsIndexed(appsInFolder, key = { _, item -> item.packageName }) { index, pinned ->
                             val installed = installedAppsMap[pinned.packageName]
                             AppTile(
                                 packageName = pinned.packageName,
@@ -522,6 +559,14 @@ fun FolderContentDialog(
                                 onRemoveFromFolder = { onRemoveAppFromFolder(pinned) },
                                 onRename = { onRenameApp(pinned) },
                                 onUnpin = { onUnpinApp(pinned) },
+                                customIconPath = pinned.customIconPath,
+                                useBannerCard = useBannerCards,
+                                canMoveLeft = index > 0,
+                                canMoveRight = index < appsInFolder.lastIndex,
+                                onMoveLeft = { onMoveAppOrder(pinned.packageName, -1) },
+                                onMoveRight = { onMoveAppOrder(pinned.packageName, 1) },
+                                onChangeCustomIcon = { onChangeAppCustomIcon(pinned) },
+                                onResetCustomIcon = { onResetAppCustomIcon(pinned) },
                                 metaStoreUpdate = metaStoreUpdates[pinned.packageName],
                                 onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
                                 useHazeBackdrop = false

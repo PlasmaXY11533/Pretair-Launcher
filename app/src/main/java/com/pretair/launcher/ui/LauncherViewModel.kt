@@ -62,6 +62,8 @@ data class LauncherUiState(
     val isAccessibilityEnabled: Boolean = false,
     val updateState: UpdateBannerState = UpdateBannerState.Hidden,
     val metaStoreUpdates: Map<String, MetaStoreAppUpdate> = emptyMap(),
+    val sessionStartMillis: Long = System.currentTimeMillis(),
+    val sessionReminderDismissed: Boolean = false,
     val snackbarMessage: String? = null
 ) {
     val sortedFolders: List<Folder>
@@ -162,11 +164,81 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     surfaceOpacity = defaults.surfaceOpacity,
                     glassBlurDp = defaults.glassBlurDp,
                     wallpaperPath = null,
-                    wallpaperDim = defaults.wallpaperDim
+                    wallpaperDim = defaults.wallpaperDim,
+                    useBannerCards = defaults.useBannerCards
                 )
             }
             _uiState.update { it.copy(launcherState = updated) }
             postMessage("Настройки интерфейса сброшены по умолчанию")
+        }
+    }
+
+    fun resetSessionTimer() {
+        _uiState.update {
+            it.copy(
+                sessionStartMillis = System.currentTimeMillis(),
+                sessionReminderDismissed = false
+            )
+        }
+        postMessage("Таймер игровой сессии сброшен")
+    }
+
+    fun dismissSessionReminder() {
+        _uiState.update { it.copy(sessionReminderDismissed = true) }
+    }
+
+    fun moveFolderOrder(folderId: String, delta: Int) {
+        viewModelScope.launch {
+            val updated = repository.moveFolderOrder(folderId, delta)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun movePinnedAppOrder(packageName: String, delta: Int) {
+        viewModelScope.launch {
+            val updated = repository.movePinnedAppOrder(packageName, delta)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun setCustomAppIcon(packageName: String, uri: Uri) {
+        viewModelScope.launch {
+            val updated = repository.setCustomAppIconFromUri(packageName, uri)
+            if (updated != null) {
+                _uiState.update { it.copy(launcherState = updated) }
+                postMessage("Обложка приложения обновлена")
+            } else {
+                postMessage("Не удалось загрузить изображение")
+            }
+        }
+    }
+
+    fun clearCustomAppIcon(packageName: String) {
+        viewModelScope.launch {
+            val updated = repository.clearCustomAppIcon(packageName)
+            _uiState.update { it.copy(launcherState = updated) }
+            postMessage("Возвращена стандартная иконка")
+        }
+    }
+
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val ok = repository.exportStateToUri(uri)
+            if (ok) postMessage("Резервная копия сохранена")
+            else postMessage("Не удалось экспортировать настройки")
+        }
+    }
+
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            val restored = repository.importStateFromUri(uri)
+            if (restored != null) {
+                _uiState.update { it.copy(launcherState = restored, openFolderId = null) }
+                refreshMetaStoreUpdatesInternal(_uiState.value.installedAppsMap)
+                postMessage("Настройки и папки успешно восстановлены")
+            } else {
+                postMessage("Файл повреждён или не является копией Pretair")
+            }
         }
     }
 

@@ -6,6 +6,8 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -40,6 +42,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +66,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -170,12 +174,20 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onCreateFolder = viewModel::createFolder,
         onRenameFolder = viewModel::renameFolder,
         onDeleteFolder = viewModel::deleteFolder,
+        onMoveFolderOrder = viewModel::moveFolderOrder,
         onSyncPinnedApps = viewModel::syncPinnedApps,
         onMoveAppToFolder = viewModel::moveAppToFolder,
+        onMovePinnedAppOrder = viewModel::movePinnedAppOrder,
         onRenamePinnedApp = viewModel::renamePinnedApp,
+        onSetCustomAppIcon = viewModel::setCustomAppIcon,
+        onClearCustomAppIcon = viewModel::clearCustomAppIcon,
         onUnpinApp = viewModel::unpinApp,
         onUpdateSettings = viewModel::updateSettings,
         onResetAppearance = viewModel::resetAppearanceSettings,
+        onResetSessionTimer = viewModel::resetSessionTimer,
+        onDismissSessionReminder = viewModel::dismissSessionReminder,
+        onExportBackup = viewModel::exportBackup,
+        onImportBackup = viewModel::importBackup,
         onPickWallpaper = viewModel::setWallpaperFromUri,
         onClearWallpaper = viewModel::clearWallpaper,
         onOpenMetaStoreUpdate = viewModel::openMetaStoreUpdate,
@@ -206,12 +218,20 @@ fun HomeScreenContent(
     onCreateFolder: (String) -> Unit,
     onRenameFolder: (String, String) -> Unit,
     onDeleteFolder: (String) -> Unit,
+    onMoveFolderOrder: (String, Int) -> Unit,
     onSyncPinnedApps: (Set<String>, String?) -> Unit,
     onMoveAppToFolder: (String, String?) -> Unit,
+    onMovePinnedAppOrder: (String, Int) -> Unit,
     onRenamePinnedApp: (String, String?) -> Unit,
+    onSetCustomAppIcon: (String, Uri) -> Unit,
+    onClearCustomAppIcon: (String) -> Unit,
     onUnpinApp: (String) -> Unit,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onResetAppearance: () -> Unit,
+    onResetSessionTimer: () -> Unit,
+    onDismissSessionReminder: () -> Unit,
+    onExportBackup: (Uri) -> Unit,
+    onImportBackup: (Uri) -> Unit,
     onPickWallpaper: (Uri) -> Unit,
     onClearWallpaper: () -> Unit,
     onOpenMetaStoreUpdate: (String) -> Unit,
@@ -241,6 +261,27 @@ fun HomeScreenContent(
     var folderToDelete by remember { mutableStateOf<Folder?>(null) }
     var appToRename by remember { mutableStateOf<PinnedApp?>(null) }
     var appToMove by remember { mutableStateOf<PinnedApp?>(null) }
+    var iconPickerTargetPkg by remember { mutableStateOf<String?>(null) }
+
+    val customIconLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val pkg = iconPickerTargetPkg
+        iconPickerTargetPkg = null
+        if (uri != null && pkg != null) {
+            onSetCustomAppIcon(pkg, uri)
+        }
+    }
+
+    var sessionElapsedMinutes by remember { mutableIntStateOf(0) }
+    LaunchedEffect(uiState.sessionStartMillis, uiState.launcherState.settings.sessionReminderMinutes) {
+        while (true) {
+            sessionElapsedMinutes = ((System.currentTimeMillis() - uiState.sessionStartMillis) / 60_000L)
+                .toInt()
+                .coerceAtLeast(0)
+            delay(20_000L)
+        }
+    }
 
     var homeQuery by remember { mutableStateOf("") }
     var quickFilter by remember { mutableStateOf(HomeQuickFilter.ALL) }
@@ -317,6 +358,8 @@ fun HomeScreenContent(
                     folderCount = uiState.sortedFolders.size,
                     appCount = uiState.launcherState.pinnedApps.size,
                     showPermissionDot = needsPermissionsAttention,
+                    sessionElapsedMinutes = sessionElapsedMinutes,
+                    sessionReminderMinutes = settings.sessionReminderMinutes,
                     isVpnActiveProvider = onIsVpnActive,
                     onRefresh = onRefreshApps,
                     onAddApps = {
@@ -340,6 +383,17 @@ fun HomeScreenContent(
                     onInstall = onInstallUpdate,
                     onOpenInstallPermission = onOpenInstallPermission,
                     onDismiss = onDismissUpdateBanner
+                )
+
+                // Session rest reminder banner
+                val showRestReminder = settings.sessionReminderMinutes > 0 &&
+                    sessionElapsedMinutes >= settings.sessionReminderMinutes &&
+                    !uiState.sessionReminderDismissed
+                SessionReminderBanner(
+                    visible = showRestReminder,
+                    elapsedMinutes = sessionElapsedMinutes,
+                    onResetTimer = onResetSessionTimer,
+                    onDismiss = onDismissSessionReminder
                 )
 
                 // Quick filter + search bar for 16:9 widescreen navigation
@@ -399,8 +453,11 @@ fun HomeScreenContent(
                     }
 
                     else -> {
+                        val canReorder = homeQuery.isBlank() && quickFilter == HomeQuickFilter.ALL
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = (148f * appearance.uiScale).dp),
+                            columns = GridCells.Adaptive(
+                                minSize = (if (settings.useBannerCards) 230f else 148f).times(appearance.uiScale).dp
+                            ),
                             contentPadding = PaddingValues(
                                 start = 20.dp,
                                 end = 20.dp,
@@ -411,11 +468,11 @@ fun HomeScreenContent(
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            items(
+                            itemsIndexed(
                                 items = filteredFolders,
-                                key = { "folder_${it.id}" },
-                                contentType = { "folder" }
-                            ) { folder ->
+                                key = { _, item -> "folder_${item.id}" },
+                                contentType = { _, _ -> "folder" }
+                            ) { index, folder ->
                                 FolderTile(
                                     folder = folder,
                                     appsInFolder = uiState.appsInFolder(folder.id),
@@ -424,15 +481,20 @@ fun HomeScreenContent(
                                     loadIcon = loadIcon,
                                     onOpen = { onOpenFolder(folder.id) },
                                     onRename = { folderToRename = folder },
-                                    onDelete = { folderToDelete = folder }
+                                    onDelete = { folderToDelete = folder },
+                                    useBannerHeight = settings.useBannerCards,
+                                    canMoveLeft = canReorder && index > 0,
+                                    canMoveRight = canReorder && index < filteredFolders.lastIndex,
+                                    onMoveLeft = { onMoveFolderOrder(folder.id, -1) },
+                                    onMoveRight = { onMoveFolderOrder(folder.id, 1) }
                                 )
                             }
 
-                            items(
+                            itemsIndexed(
                                 items = filteredRootApps,
-                                key = { "app_${it.packageName}" },
-                                contentType = { "app" }
-                            ) { pinned ->
+                                key = { _, item -> "app_${item.packageName}" },
+                                contentType = { _, _ -> "app" }
+                            ) { index, pinned ->
                                 val installed = uiState.installedAppsMap[pinned.packageName]
                                 AppTile(
                                     packageName = pinned.packageName,
@@ -446,6 +508,17 @@ fun HomeScreenContent(
                                     onRemoveFromFolder = { onMoveAppToFolder(pinned.packageName, null) },
                                     onRename = { appToRename = pinned },
                                     onUnpin = { onUnpinApp(pinned.packageName) },
+                                    customIconPath = pinned.customIconPath,
+                                    useBannerCard = settings.useBannerCards,
+                                    canMoveLeft = canReorder && index > 0,
+                                    canMoveRight = canReorder && index < filteredRootApps.lastIndex,
+                                    onMoveLeft = { onMovePinnedAppOrder(pinned.packageName, -1) },
+                                    onMoveRight = { onMovePinnedAppOrder(pinned.packageName, 1) },
+                                    onChangeCustomIcon = {
+                                        iconPickerTargetPkg = pinned.packageName
+                                        customIconLauncher.launch(arrayOf("image/*"))
+                                    },
+                                    onResetCustomIcon = { onClearCustomAppIcon(pinned.packageName) },
                                     metaStoreUpdate = uiState.metaStoreUpdates[pinned.packageName],
                                     onOpenMetaStoreUpdate = onOpenMetaStoreUpdate
                                 )
@@ -483,7 +556,14 @@ fun HomeScreenContent(
             onMoveApp = { appToMove = it },
             onRemoveAppFromFolder = { onMoveAppToFolder(it.packageName, null) },
             onRenameApp = { appToRename = it },
-            onUnpinApp = { onUnpinApp(it.packageName) }
+            onUnpinApp = { onUnpinApp(it.packageName) },
+            useBannerCards = settings.useBannerCards,
+            onMoveAppOrder = onMovePinnedAppOrder,
+            onChangeAppCustomIcon = { pinned ->
+                iconPickerTargetPkg = pinned.packageName
+                customIconLauncher.launch(arrayOf("image/*"))
+            },
+            onResetAppCustomIcon = { pinned -> onClearCustomAppIcon(pinned.packageName) }
         )
     }
 
@@ -533,6 +613,9 @@ fun HomeScreenContent(
             loadIcon = loadIcon,
             onUpdateSettings = onUpdateSettings,
             onResetAppearance = onResetAppearance,
+            onResetSessionTimer = onResetSessionTimer,
+            onExportBackup = onExportBackup,
+            onImportBackup = onImportBackup,
             onPickWallpaper = onPickWallpaper,
             onClearWallpaper = onClearWallpaper,
             onCheckForUpdates = onCheckForUpdates,
@@ -958,6 +1041,80 @@ private fun formatMegabytes(bytes: Long): String =
     String.format(Locale.US, "%.1f", bytes / (1024.0 * 1024.0))
 
 @Composable
+private fun SessionReminderBanner(
+    visible: Boolean,
+    elapsedMinutes: Int,
+    onResetTimer: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(220)),
+        exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(180))
+    ) {
+        val shape = RoundedCornerShape(20.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+                .pretairSurface(
+                    appearance = appearance,
+                    shape = shape,
+                    isHovered = false,
+                    isAccentTinted = true,
+                    useHazeBackdrop = true,
+                    borderWidth = 1.5.dp
+                )
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(PretairColors.WarningSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Timer,
+                    contentDescription = null,
+                    tint = PretairColors.Warning,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Пора сделать перерыв — вы в VR уже $elapsedMinutes мин",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = PretairColors.TextPrimary
+                )
+                Text(
+                    text = "Дайте глазам немного отдохнуть или сбросьте таймер сессии",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PretairColors.TextSecondary
+                )
+            }
+            TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
+                Text("Скрыть", color = PretairColors.TextSecondary)
+            }
+            Button(
+                onClick = onResetTimer,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = PretairColors.Warning,
+                    contentColor = Color(0xFF211600)
+                ),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Сбросить", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeQuickControlBar(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -1169,6 +1326,8 @@ private fun TopHeaderBar(
     folderCount: Int,
     appCount: Int,
     showPermissionDot: Boolean,
+    sessionElapsedMinutes: Int,
+    sessionReminderMinutes: Int,
     isVpnActiveProvider: () -> Boolean,
     onRefresh: () -> Unit,
     onAddApps: () -> Unit,
@@ -1242,8 +1401,10 @@ private fun TopHeaderBar(
             }
         }
 
-        // Live VR headset clock, VPN & battery pill (tapping opens Widgets Monitor!)
+        // Live VR headset clock, session timer, VPN & battery pill (tapping opens Widgets Monitor!)
         QuestStatusPill(
+            sessionElapsedMinutes = sessionElapsedMinutes,
+            sessionReminderMinutes = sessionReminderMinutes,
             isVpnActiveProvider = isVpnActiveProvider,
             onClick = onOpenWidgets
         )
@@ -1287,6 +1448,8 @@ private fun TopHeaderBar(
 
 @Composable
 private fun QuestStatusPill(
+    sessionElapsedMinutes: Int,
+    sessionReminderMinutes: Int,
     isVpnActiveProvider: () -> Boolean,
     onClick: () -> Unit
 ) {
@@ -1362,6 +1525,30 @@ private fun QuestStatusPill(
                 tint = PretairColors.Success,
                 modifier = Modifier.size(16.dp)
             )
+        }
+
+        if (sessionReminderMinutes > 0) {
+            val timerColor = if (sessionElapsedMinutes >= sessionReminderMinutes) {
+                PretairColors.Warning
+            } else {
+                PretairColors.TextSecondary
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Timer,
+                    contentDescription = "Время сессии",
+                    tint = timerColor,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = "${sessionElapsedMinutes}м",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = timerColor
+                )
+            }
         }
 
         if (batteryPct in 0..100) {

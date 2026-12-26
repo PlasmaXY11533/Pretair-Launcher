@@ -150,6 +150,137 @@ class LauncherRepository(context: Context) {
             state.copy(recentPackages = updatedRecents)
         }
 
+    suspend fun moveFolderOrder(folderId: String, delta: Int): LauncherState = updateState { state ->
+        val sorted = state.folders.sortedBy { it.sortOrder }.toMutableList()
+        val idx = sorted.indexOfFirst { it.id == folderId }
+        val targetIdx = idx + delta
+        if (idx < 0 || targetIdx !in sorted.indices) return@updateState state
+        val moved = sorted.removeAt(idx)
+        sorted.add(targetIdx, moved)
+        state.copy(
+            folders = sorted.mapIndexed { index, folder -> folder.copy(sortOrder = index) }
+        )
+    }
+
+    suspend fun movePinnedAppOrder(packageName: String, delta: Int): LauncherState = updateState { state ->
+        val targetApp = state.pinnedApps.firstOrNull { it.packageName == packageName } ?: return@updateState state
+        val scopeApps = state.pinnedApps
+            .filter { it.folderId == targetApp.folderId }
+            .sortedBy { it.sortOrder }
+            .toMutableList()
+        val idx = scopeApps.indexOfFirst { it.packageName == packageName }
+        val targetIdx = idx + delta
+        if (idx < 0 || targetIdx !in scopeApps.indices) return@updateState state
+
+        val moved = scopeApps.removeAt(idx)
+        scopeApps.add(targetIdx, moved)
+        val newOrderByPkg = scopeApps.mapIndexed { index, app -> app.packageName to index }.toMap()
+
+        state.copy(
+            pinnedApps = state.pinnedApps.map { app ->
+                val newOrder = newOrderByPkg[app.packageName]
+                if (newOrder != null) app.copy(sortOrder = newOrder) else app
+            }
+        )
+    }
+
+    suspend fun setCustomAppIconFromUri(packageName: String, uri: Uri): LauncherState? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val iconsDir = File(appContext.filesDir, "custom_icons").apply { mkdirs() }
+            val mimeType = appContext.contentResolver.getType(uri)
+            val ext = MimeTypeMap.getSingleton()
+                .getExtensionFromMimeType(mimeType)
+                ?.lowercase()
+                ?.takeIf { it.isNotBlank() }
+                ?: "png"
+
+            val safePkg = packageName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            val targetFile = File(iconsDir, "${safePkg}_${System.currentTimeMillis()}.$ext")
+            val copied = runCatching {
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    targetFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@runCatching false
+                true
+            }.getOrDefault(false)
+
+            if (!copied || !targetFile.exists()) {
+                targetFile.delete()
+                return@withContext null
+            }
+
+            val current = loadStateSync()
+            current.pinnedApps.firstOrNull { it.packageName == packageName }?.customIconPath?.let { oldPath ->
+                val oldFile = File(oldPath)
+                if (oldFile.exists() && oldFile.absolutePath != targetFile.absolutePath) {
+                    oldFile.delete()
+                }
+            }
+
+            val updated = current.copy(
+                pinnedApps = current.pinnedApps.map { app ->
+                    if (app.packageName == packageName) app.copy(customIconPath = targetFile.absolutePath)
+                    else app
+                }
+            )
+            writeStateSync(updated)
+            updated
+        }
+    }
+
+    suspend fun clearCustomAppIcon(packageName: String): LauncherState = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val current = loadStateSync()
+            current.pinnedApps.firstOrNull { it.packageName == packageName }?.customIconPath?.let { oldPath ->
+                runCatching { File(oldPath).delete() }
+            }
+            val updated = current.copy(
+                pinnedApps = current.pinnedApps.map { app ->
+                    if (app.packageName == packageName) app.copy(customIconPath = null) else app
+                }
+            )
+            writeStateSync(updated)
+            updated
+        }
+    }
+
+    suspend fun exportStateToUri(uri: Uri): Boolean = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val state = loadStateSync()
+                val encoded = json.encodeToString(state)
+                appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(encoded.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: return@runCatching false
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    suspend fun importStateFromUri(uri: Uri): LauncherState? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    input.bufferedReader(Charsets.UTF_8).readText()
+                } ?: return@runCatching null
+
+                val parsed = json.decodeFromString<LauncherState>(raw)
+                // Clean up file paths that don't exist on this device
+                val sanitizedWallpaper = parsed.settings.wallpaperPath?.takeIf { File(it).exists() }
+                val sanitizedApps = parsed.pinnedApps.map { app ->
+                    val iconPath = app.customIconPath?.takeIf { File(it).exists() }
+                    app.copy(customIconPath = iconPath)
+                }
+                val sanitized = parsed.copy(
+                    pinnedApps = sanitizedApps,
+                    settings = parsed.settings.copy(wallpaperPath = sanitizedWallpaper)
+                )
+                writeStateSync(sanitized)
+                sanitized
+            }.getOrNull()
+        }
+    }
+
     suspend fun updateSettings(transform: (LauncherSettings) -> LauncherSettings): LauncherState =
         updateState { state ->
             state.copy(settings = transform(state.settings))
