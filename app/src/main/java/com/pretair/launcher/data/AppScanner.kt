@@ -63,13 +63,18 @@ class AppScanner(context: Context) {
                 label = label,
                 hasLauncherCategory = pkg in launcherPackages
             )
+            val installer = getInstallerPackageCompat(pkg)
+            val isMetaStore = installer == "com.oculus.ocms" || installer == "com.oculus.store"
+            val versionCode = getVersionCodeCompat(pkg)
 
             InstalledApp(
                 packageName = pkg,
                 label = label,
                 isSystemApp = isSystem,
                 isVrApp = isVr,
-                isSystemProcess = isSystemProcess
+                isSystemProcess = isSystemProcess,
+                isMetaStoreApp = isMetaStore,
+                versionCode = versionCode
             )
         }.sortedBy { it.label.lowercase() }
     }
@@ -169,6 +174,29 @@ class AppScanner(context: Context) {
                 packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
             }
         }.getOrNull()
+    }
+
+    private fun getInstallerPackageCompat(packageName: String): String? {
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                packageManager.getInstallSourceInfo(packageName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getInstallerPackageName(packageName)
+            }
+        }.getOrNull()
+    }
+
+    private fun getVersionCodeCompat(packageName: String): Long {
+        return runCatching {
+            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0L))
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.getPackageInfo(packageName, 0)
+            }
+            pkgInfo.longVersionCode
+        }.getOrDefault(0L)
     }
 
     private fun drawableToBitmap(drawable: Drawable, targetSize: Int): Bitmap {

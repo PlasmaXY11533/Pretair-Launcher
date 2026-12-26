@@ -107,7 +107,9 @@ import kotlin.math.roundToInt
 private val ADB_CHEATSHEET = """
 adb install -r Pretair-Launcher-v${BuildConfig.VERSION_NAME}.apk
 adb shell appops set com.pretair.launcher SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.pretair.launcher ACCESS_RESTRICTED_SETTINGS allow
 adb shell settings put secure enabled_accessibility_services com.pretair.launcher/.system.LauncherAccessibilityService
+adb shell settings put secure accessibility_enabled 1
 """.trimIndent()
 
 @Composable
@@ -121,6 +123,7 @@ fun SettingsDialog(
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onResetAppearance: () -> Unit,
     onPickWallpaper: (Uri) -> Unit,
     onClearWallpaper: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -248,7 +251,24 @@ fun SettingsDialog(
                     // Section 0: Appearance (Material 3 / Liquid Glass, Color, Scale, Opacity, Wallpaper/GIF)
                     SettingsSectionCard(
                         title = "Внешний вид",
-                        icon = Icons.Rounded.Palette
+                        icon = Icons.Rounded.Palette,
+                        headerAction = {
+                            OutlinedButton(
+                                onClick = onResetAppearance,
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                modifier = Modifier.height(40.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = PretairColors.TextPrimary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Сбросить", color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     ) {
                         Text(
                             text = "Стиль интерфейса",
@@ -304,6 +324,33 @@ fun SettingsDialog(
                                     selected = isSelected,
                                     onClick = {
                                         onUpdateSettings { it.copy(accentColorHex = preset.hex) }
+                                    }
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = "Цвет фона",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            PretairColors.BackgroundPresets.forEach { preset ->
+                                val isSelected = settings.backgroundColorHex == preset.hex
+                                AccentSwatch(
+                                    color = Color(preset.hex),
+                                    selected = isSelected,
+                                    ringColor = appearance.accent,
+                                    onClick = {
+                                        onUpdateSettings { it.copy(backgroundColorHex = preset.hex) }
                                     }
                                 )
                             }
@@ -816,6 +863,7 @@ private fun StyleOptionCard(
 private fun AccentSwatch(
     color: Color,
     selected: Boolean,
+    ringColor: Color = color,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -825,10 +873,10 @@ private fun AccentSwatch(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(if (selected || isHovered) color.copy(alpha = 0.25f) else Color.Transparent)
+            .background(if (selected || isHovered) ringColor.copy(alpha = 0.25f) else Color.Transparent)
             .border(
-                width = if (selected) 2.dp else if (isHovered) 1.5.dp else 0.dp,
-                color = if (selected || isHovered) color else Color.Transparent,
+                width = if (selected) 2.dp else if (isHovered) 1.5.dp else 1.dp,
+                color = if (selected || isHovered) ringColor else Color.White.copy(alpha = 0.16f),
                 shape = CircleShape
             )
             .hoverable(interactionSource)
@@ -839,7 +887,8 @@ private fun AccentSwatch(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(color),
+                .background(color)
+                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (selected) {

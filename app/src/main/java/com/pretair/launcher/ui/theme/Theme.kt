@@ -71,6 +71,17 @@ object PretairColors {
         AccentPreset("Rose", 0xFFF472B6),
         AccentPreset("Silver", 0xFF94A3B8)
     )
+
+    val BackgroundPresets = listOf(
+        AccentPreset("Obsidian", 0xFF121418),
+        AccentPreset("Midnight", 0xFF0E1525),
+        AccentPreset("Deep Space", 0xFF141022),
+        AccentPreset("Abyssal", 0xFF0D1B1E),
+        AccentPreset("Forest", 0xFF0E1A14),
+        AccentPreset("Plum", 0xFF1C101A),
+        AccentPreset("Charcoal", 0xFF1A1614),
+        AccentPreset("OLED Black", 0xFF07080A)
+    )
 }
 
 @Immutable
@@ -249,12 +260,13 @@ fun PretairTheme(
 ) {
     val appearance = remember(settings, hazeState) {
         val accent = Color(settings.accentColorHex)
+        val baseBg = Color(settings.backgroundColorHex)
         val accentBright = lerp(accent, Color.White, 0.28f)
-        val tonalBg = lerp(PretairColors.Background, accent, 0.03f)
-        val tonalSurface = lerp(PretairColors.Surface, accent, 0.055f)
-        val tonalSurfaceHover = lerp(PretairColors.SurfaceHover, accent, 0.11f)
-        val tonalSurfaceElevated = lerp(PretairColors.SurfaceElevated, accent, 0.045f)
-        val tonalBorder = lerp(PretairColors.Border, accent, 0.12f)
+        val tonalBg = lerp(baseBg, accent, 0.03f)
+        val tonalSurface = lerp(lerp(baseBg, Color.White, 0.065f), accent, 0.055f)
+        val tonalSurfaceHover = lerp(lerp(baseBg, Color.White, 0.115f), accent, 0.11f)
+        val tonalSurfaceElevated = lerp(lerp(baseBg, Color.White, 0.045f), accent, 0.045f)
+        val tonalBorder = lerp(lerp(baseBg, Color.White, 0.14f), accent, 0.14f)
 
         PretairAppearance(
             uiStyle = settings.uiStyle,

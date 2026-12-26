@@ -20,6 +20,8 @@ import com.pretair.launcher.data.LauncherState
 import com.pretair.launcher.data.PinnedApp
 import com.pretair.launcher.system.InstallLaunchResult
 import com.pretair.launcher.system.LauncherAccessibilityService
+import com.pretair.launcher.system.MetaStoreAppUpdate
+import com.pretair.launcher.system.MetaStoreUpdateChecker
 import com.pretair.launcher.system.UpdateInfo
 import com.pretair.launcher.system.UpdateManager
 import kotlinx.coroutines.Job
@@ -57,6 +59,7 @@ data class LauncherUiState(
     val hasOverlayPermission: Boolean = false,
     val isAccessibilityEnabled: Boolean = false,
     val updateState: UpdateBannerState = UpdateBannerState.Hidden,
+    val metaStoreUpdates: Map<String, MetaStoreAppUpdate> = emptyMap(),
     val snackbarMessage: String? = null
 ) {
     val sortedFolders: List<Folder>
@@ -84,6 +87,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val repository = LauncherRepository(appContext)
     private val scanner = AppScanner(appContext)
     private val updateManager = UpdateManager(appContext)
+    private val metaStoreUpdateChecker = MetaStoreUpdateChecker(appContext)
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -111,15 +115,55 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Background scan of installed packages
+        // Background scan of installed packages + Meta Store updates for pinned apps
         viewModelScope.launch {
             val installed = scanner.scanInstalledApps()
+            val installedMap = installed.associateBy { app -> app.packageName }
             _uiState.update {
                 it.copy(
                     installedApps = installed,
-                    installedAppsMap = installed.associateBy { app -> app.packageName }
+                    installedAppsMap = installedMap
                 )
             }
+            refreshMetaStoreUpdatesInternal(installedMap)
+        }
+    }
+
+    private fun refreshMetaStoreUpdatesInternal(installedMap: Map<String, InstalledApp>) {
+        val pinnedPackages = _uiState.value.launcherState.pinnedApps.map { it.packageName }.toSet()
+        val pinnedInstalled = pinnedPackages.mapNotNull { installedMap[it] }
+        if (pinnedInstalled.isEmpty()) return
+
+        viewModelScope.launch {
+            val updates = metaStoreUpdateChecker.checkUpdatesForApps(pinnedInstalled)
+            _uiState.update { it.copy(metaStoreUpdates = updates) }
+        }
+    }
+
+    fun openMetaStoreUpdate(storeAppId: String) {
+        if (!metaStoreUpdateChecker.openInMetaStore(storeAppId)) {
+            postMessage("Не удалось открыть Meta Store")
+        }
+    }
+
+    fun resetAppearanceSettings() {
+        viewModelScope.launch {
+            repository.clearWallpaper()
+            val defaults = LauncherSettings()
+            val updated = repository.updateSettings { current ->
+                current.copy(
+                    uiStyle = defaults.uiStyle,
+                    accentColorHex = defaults.accentColorHex,
+                    backgroundColorHex = defaults.backgroundColorHex,
+                    uiScale = defaults.uiScale,
+                    surfaceOpacity = defaults.surfaceOpacity,
+                    glassBlurDp = defaults.glassBlurDp,
+                    wallpaperPath = null,
+                    wallpaperDim = defaults.wallpaperDim
+                )
+            }
+            _uiState.update { it.copy(launcherState = updated) }
+            postMessage("Настройки интерфейса сброшены по умолчанию")
         }
     }
 
@@ -255,12 +299,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun refreshInstalledApps() {
         viewModelScope.launch {
             val installed = scanner.scanInstalledApps()
+            val installedMap = installed.associateBy { app -> app.packageName }
             _uiState.update {
                 it.copy(
                     installedApps = installed,
-                    installedAppsMap = installed.associateBy { app -> app.packageName }
+                    installedAppsMap = installedMap
                 )
             }
+            refreshMetaStoreUpdatesInternal(installedMap)
         }
     }
 
@@ -319,6 +365,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val updated = repository.syncPinnedApps(selectedPackages, defaultFolderId)
             _uiState.update { it.copy(launcherState = updated) }
+            refreshMetaStoreUpdatesInternal(_uiState.value.installedAppsMap)
         }
     }
 

@@ -37,6 +37,7 @@ data class LauncherSettings(
     val hijackTriggerPackage: String? = null,
     val uiStyle: UiStyle = UiStyle.MATERIAL3,
     val accentColorHex: Long = 0xFF4C8DFF,
+    val backgroundColorHex: Long = 0xFF121418,
     val uiScale: Float = 1.0f,
     val surfaceOpacity: Float = 0.92f,
     val glassBlurDp: Float = 22f,
@@ -50,5 +51,7 @@ data class InstalledApp(
     val label: String,
     val isSystemApp: Boolean,
     val isVrApp: Boolean,
-    val isSystemProcess: Boolean = false
+    val isSystemProcess: Boolean = false,
+    val isMetaStoreApp: Boolean = false,
+    val versionCode: Long = 0L
 )

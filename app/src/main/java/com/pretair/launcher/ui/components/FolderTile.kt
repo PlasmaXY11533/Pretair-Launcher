@@ -70,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.pretair.launcher.data.Folder
 import com.pretair.launcher.data.InstalledApp
 import com.pretair.launcher.data.PinnedApp
+import com.pretair.launcher.system.MetaStoreAppUpdate
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.PretairColors
 import com.pretair.launcher.ui.theme.pretairSurface
@@ -316,6 +317,7 @@ fun FolderContentDialog(
     folder: Folder,
     appsInFolder: List<PinnedApp>,
     installedAppsMap: Map<String, InstalledApp>,
+    metaStoreUpdates: Map<String, MetaStoreAppUpdate>,
     resolveLabel: (PinnedApp) -> String,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
@@ -324,6 +326,7 @@ fun FolderContentDialog(
     onRenameFolder: () -> Unit,
     onDeleteFolder: () -> Unit,
     onLaunchApp: (String) -> Unit,
+    onOpenMetaStoreUpdate: (String) -> Unit,
     onMoveApp: (PinnedApp) -> Unit,
     onRemoveAppFromFolder: (PinnedApp) -> Unit,
     onRenameApp: (PinnedApp) -> Unit,
@@ -519,6 +522,8 @@ fun FolderContentDialog(
                                 onRemoveFromFolder = { onRemoveAppFromFolder(pinned) },
                                 onRename = { onRenameApp(pinned) },
                                 onUnpin = { onUnpinApp(pinned) },
+                                metaStoreUpdate = metaStoreUpdates[pinned.packageName],
+                                onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
                                 useHazeBackdrop = false
                             )
                         }

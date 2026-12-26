@@ -8,6 +8,11 @@ import android.os.BatteryManager
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -167,8 +172,10 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onRenamePinnedApp = viewModel::renamePinnedApp,
         onUnpinApp = viewModel::unpinApp,
         onUpdateSettings = viewModel::updateSettings,
+        onResetAppearance = viewModel::resetAppearanceSettings,
         onPickWallpaper = viewModel::setWallpaperFromUri,
         onClearWallpaper = viewModel::clearWallpaper,
+        onOpenMetaStoreUpdate = viewModel::openMetaStoreUpdate,
         onCheckForUpdates = { viewModel.checkForUpdates(silent = false) },
         onDownloadUpdate = viewModel::startUpdateDownload,
         onCancelUpdateDownload = viewModel::cancelUpdateDownload,
@@ -197,8 +204,10 @@ fun HomeScreenContent(
     onRenamePinnedApp: (String, String?) -> Unit,
     onUnpinApp: (String) -> Unit,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
+    onResetAppearance: () -> Unit,
     onPickWallpaper: (Uri) -> Unit,
     onClearWallpaper: () -> Unit,
+    onOpenMetaStoreUpdate: (String) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadUpdate: (UpdateInfo) -> Unit,
     onCancelUpdateDownload: () -> Unit,
@@ -422,7 +431,9 @@ fun HomeScreenContent(
                                     onMoveToFolder = { appToMove = pinned },
                                     onRemoveFromFolder = { onMoveAppToFolder(pinned.packageName, null) },
                                     onRename = { appToRename = pinned },
-                                    onUnpin = { onUnpinApp(pinned.packageName) }
+                                    onUnpin = { onUnpinApp(pinned.packageName) },
+                                    metaStoreUpdate = uiState.metaStoreUpdates[pinned.packageName],
+                                    onOpenMetaStoreUpdate = onOpenMetaStoreUpdate
                                 )
                             }
                         }
@@ -441,6 +452,7 @@ fun HomeScreenContent(
             folder = activeFolder,
             appsInFolder = uiState.appsInFolder(activeFolder.id),
             installedAppsMap = uiState.installedAppsMap,
+            metaStoreUpdates = uiState.metaStoreUpdates,
             resolveLabel = uiState::resolveLabel,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
@@ -453,6 +465,7 @@ fun HomeScreenContent(
             onRenameFolder = { folderToRename = activeFolder },
             onDeleteFolder = { folderToDelete = activeFolder },
             onLaunchApp = onLaunchApp,
+            onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
             onMoveApp = { appToMove = it },
             onRemoveAppFromFolder = { onMoveAppToFolder(it.packageName, null) },
             onRenameApp = { appToRename = it },
@@ -488,6 +501,7 @@ fun HomeScreenContent(
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             onUpdateSettings = onUpdateSettings,
+            onResetAppearance = onResetAppearance,
             onPickWallpaper = onPickWallpaper,
             onClearWallpaper = onClearWallpaper,
             onCheckForUpdates = onCheckForUpdates,
@@ -1057,37 +1071,61 @@ private fun WallpaperBackdropLayer(
                     .background(Color.Black.copy(alpha = wallpaperDim.coerceIn(0f, 0.85f)))
             )
         } else {
+            val infiniteTransition = rememberInfiniteTransition(label = "ambientShimmer")
+            val phase1 by infiniteTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 14_000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "shimmerPhase1"
+            )
+            val phase2 by infiniteTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 19_000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "shimmerPhase2"
+            )
+
+            val primaryAlpha = if (appearance.isLiquidGlass) 0.34f else 0.16f
+            val secondaryAlpha = if (appearance.isLiquidGlass) 0.24f else 0.10f
+            val tertiaryAlpha = if (appearance.isLiquidGlass) 0.18f else 0.06f
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                appearance.accent.copy(alpha = if (appearance.isLiquidGlass) 0.34f else 0.14f),
+                                appearance.accent.copy(alpha = primaryAlpha + 0.04f * phase1),
                                 Color.Transparent
                             ),
-                            center = Offset(240f, 80f),
+                            center = Offset(180f + 420f * phase1, 60f + 180f * phase2),
                             radius = 960f
                         )
                     )
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF7C3AED).copy(alpha = if (appearance.isLiquidGlass) 0.26f else 0.06f),
+                                appearance.accentBright.copy(alpha = secondaryAlpha + 0.03f * (1f - phase2)),
                                 Color.Transparent
                             ),
-                            center = Offset(1120f, 680f),
-                            radius = 840f
+                            center = Offset(1140f - 360f * phase2, 660f - 220f * phase1),
+                            radius = 860f
                         )
                     )
                     .background(
                         Brush.radialGradient(
                             colors = listOf(
-                                Color(0xFF06B6D4).copy(alpha = if (appearance.isLiquidGlass) 0.18f else 0.0f),
+                                appearance.accent.copy(alpha = tertiaryAlpha),
                                 Color.Transparent
                             ),
-                            center = Offset(680f, 420f),
-                            radius = 650f
+                            center = Offset(640f + 220f * (phase1 - 0.5f), 380f + 160f * (phase2 - 0.5f)),
+                            radius = 700f
                         )
                     )
             )

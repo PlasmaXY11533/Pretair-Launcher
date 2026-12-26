@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.pretair.launcher.system.MetaStoreAppUpdate
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.PretairColors
 import com.pretair.launcher.ui.theme.pretairSurface
@@ -120,6 +123,8 @@ fun AppTile(
     onRemoveFromFolder: () -> Unit,
     onRename: () -> Unit,
     onUnpin: () -> Unit,
+    metaStoreUpdate: MetaStoreAppUpdate? = null,
+    onOpenMetaStoreUpdate: ((String) -> Unit)? = null,
     useHazeBackdrop: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -170,21 +175,44 @@ fun AppTile(
                 onLongClick = { menuExpanded = true }
             )
     ) {
-        if (isVrApp) {
-            Box(
+        if (isVrApp || metaStoreUpdate != null) {
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(12.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(appearance.accentSoft)
-                    .border(1.dp, appearance.accent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "VR",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = appearance.accentBright
-                )
+                if (isVrApp) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(appearance.accentSoft)
+                            .border(1.dp, appearance.accent.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "VR",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = appearance.accentBright
+                        )
+                    }
+                }
+                if (metaStoreUpdate != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(PretairColors.SuccessSoft)
+                            .border(1.dp, PretairColors.Success.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "ОБНОВА",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PretairColors.Success
+                        )
+                    }
+                }
             }
         }
 
@@ -221,6 +249,27 @@ fun AppTile(
                 onDismissRequest = { menuExpanded = false },
                 containerColor = appearance.tonalSurfaceElevated
             ) {
+                if (metaStoreUpdate != null && onOpenMetaStoreUpdate != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                "Обновить в Meta Store (${metaStoreUpdate.latestVersionName})",
+                                color = PretairColors.Success
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.SystemUpdate,
+                                contentDescription = null,
+                                tint = PretairColors.Success
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenMetaStoreUpdate(metaStoreUpdate.storeAppId)
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Переместить в папку", color = PretairColors.TextPrimary) },
                     leadingIcon = {
