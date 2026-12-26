@@ -269,6 +269,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun saveFoldersOrder(orderedIds: List<String>) {
+        viewModelScope.launch {
+            val updated = repository.saveFoldersOrder(orderedIds)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun savePinnedAppsOrder(orderedPackages: List<String>) {
+        viewModelScope.launch {
+            val updated = repository.savePinnedAppsOrder(orderedPackages)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
     fun setCustomAppIcon(packageName: String, uri: Uri) {
         viewModelScope.launch {
             val updated = repository.setCustomAppIconFromUri(packageName, uri)

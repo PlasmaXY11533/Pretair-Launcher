@@ -299,6 +299,26 @@ class LauncherRepository(context: Context) {
         )
     }
 
+    suspend fun saveFoldersOrder(orderedIds: List<String>): LauncherState = updateState { state ->
+        val orderMap = orderedIds.mapIndexed { index, id -> id to index }.toMap()
+        state.copy(
+            folders = state.folders.map { folder ->
+                val newOrder = orderMap[folder.id]
+                if (newOrder != null) folder.copy(sortOrder = newOrder) else folder
+            }
+        )
+    }
+
+    suspend fun savePinnedAppsOrder(orderedPackages: List<String>): LauncherState = updateState { state ->
+        val orderMap = orderedPackages.mapIndexed { index, pkg -> pkg to index }.toMap()
+        state.copy(
+            pinnedApps = state.pinnedApps.map { app ->
+                val newOrder = orderMap[app.packageName]
+                if (newOrder != null) app.copy(sortOrder = newOrder) else app
+            }
+        )
+    }
+
     suspend fun setCustomAppIconFromUri(packageName: String, uri: Uri): LauncherState? = mutex.withLock {
         withContext(Dispatchers.IO) {
             val iconsDir = File(appContext.filesDir, "custom_icons").apply { mkdirs() }
