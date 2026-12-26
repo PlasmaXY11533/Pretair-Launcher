@@ -190,8 +190,44 @@ class LauncherRepository(context: Context) {
         updateState { state ->
             val updatedRecents = (listOf(packageName) + state.recentPackages.filterNot { it == packageName })
                 .take(maxItems)
-            state.copy(recentPackages = updatedRecents)
+            val newCount = (state.launchCounts[packageName] ?: 0) + 1
+            val updatedCounts = state.launchCounts + (packageName to newCount)
+            val updatedTimestamps = state.lastLaunchedAt + (packageName to System.currentTimeMillis())
+            state.copy(
+                recentPackages = updatedRecents,
+                launchCounts = updatedCounts,
+                lastLaunchedAt = updatedTimestamps
+            )
         }
+
+    suspend fun toggleDockPackage(packageName: String, maxItems: Int = 6): LauncherState =
+        updateState { state ->
+            val updated = if (packageName in state.dockPackages) {
+                state.dockPackages - packageName
+            } else {
+                (state.dockPackages + packageName).take(maxItems)
+            }
+            state.copy(dockPackages = updated)
+        }
+
+    suspend fun setFolderLocked(folderId: String, locked: Boolean, newPinCode: String? = null): LauncherState =
+        updateState { state ->
+            val nextPin = newPinCode ?: state.settings.folderPinCode
+            state.copy(
+                folders = state.folders.map { folder ->
+                    if (folder.id == folderId) folder.copy(isLocked = locked) else folder
+                },
+                settings = if (nextPin != null) state.settings.copy(folderPinCode = nextPin) else state.settings
+            )
+        }
+
+    suspend fun clearAllHomeItems(): LauncherState = updateState { state ->
+        state.copy(
+            folders = emptyList(),
+            pinnedApps = emptyList(),
+            dockPackages = emptyList()
+        )
+    }
 
     suspend fun moveFolderOrder(folderId: String, delta: Int): LauncherState = updateState { state ->
         val sorted = state.folders.sortedBy { it.sortOrder }.toMutableList()

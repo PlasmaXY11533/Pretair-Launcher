@@ -43,6 +43,8 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -103,6 +105,7 @@ fun FolderTile(
     onDelete: () -> Unit,
     storeIconVersions: Map<String, Int> = emptyMap(),
     onChangePreviewSize: (Int) -> Unit = {},
+    onToggleLock: (() -> Unit)? = null,
     useBannerHeight: Boolean = false,
     isEditMode: Boolean = false,
     isDropTargetActive: Boolean = false,
@@ -115,8 +118,10 @@ fun FolderTile(
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = com.pretair.launcher.ui.theme.LocalPretairStrings.current
     val uiScale = appearance.uiScale
     val iconScale = appearance.iconScale
+    val cornerScale = appearance.cornerRadiusScale
     val gridSize = folder.previewGridSize.coerceIn(2, 4)
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -141,7 +146,7 @@ fun FolderTile(
         label = "folderTileBorderWidth"
     )
 
-    val tileShape = RoundedCornerShape((22f * uiScale).dp)
+    val tileShape = RoundedCornerShape((22f * uiScale * cornerScale).dp)
     val maxTileHeightBonus = ((iconScale - 1.0f).coerceAtLeast(0f) * 32f)
     val tileHeight = if (useBannerHeight) {
         (148f * uiScale).dp
@@ -299,6 +304,27 @@ fun FolderTile(
                     )
                 }
                 HorizontalDivider(color = PretairColors.BorderSubtle)
+                if (onToggleLock != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (folder.isLocked) strings.unlockFolder else strings.lockFolder,
+                                color = if (folder.isLocked) PretairColors.Warning else PretairColors.TextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                if (folder.isLocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = if (folder.isLocked) PretairColors.Warning else appearance.accent
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleLock()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Переименовать", color = PretairColors.TextPrimary) },
                     leadingIcon = {
@@ -381,7 +407,14 @@ fun FolderTile(
                     .padding(innerPadding),
                 contentAlignment = Alignment.Center
             ) {
-                if (previewApps.isEmpty()) {
+                if (folder.isLocked) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Locked",
+                        tint = PretairColors.Warning,
+                        modifier = Modifier.size((32f * uiScale).dp)
+                    )
+                } else if (previewApps.isEmpty()) {
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,

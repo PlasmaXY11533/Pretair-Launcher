@@ -118,7 +118,9 @@ import com.pretair.launcher.system.UpdateInfo
 import com.pretair.launcher.ui.UpdateBannerState
 import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
+import com.pretair.launcher.ui.theme.LocalPretairStrings
 import com.pretair.launcher.ui.theme.PretairColors
+import com.pretair.launcher.ui.theme.pretairSurface
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -178,6 +180,7 @@ fun SettingsDialog(
     loadIcon: suspend (String) -> ImageBitmap?,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onResetAppearance: () -> Unit,
+    onClearAllHomeItems: () -> Unit,
     onResetSessionTimer: () -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
@@ -196,10 +199,12 @@ fun SettingsDialog(
     onDismiss: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     val context = LocalContext.current
     var showTriggerPicker by remember { mutableStateOf(false) }
     var showAccentColorPicker by remember { mutableStateOf(false) }
     var showBackgroundColorPicker by remember { mutableStateOf(false) }
+    var showClearHomeConfirm by remember { mutableStateOf(false) }
     val dialogSnackbarHostState = remember { SnackbarHostState() }
     val isCheckingUpdates = updateState is UpdateBannerState.Checking
 
@@ -333,7 +338,7 @@ fun SettingsDialog(
                 ) {
                     // Section 0: Appearance (Material 3 / Liquid Glass, Color, Scale, Opacity, Wallpaper/GIF)
                     SettingsSectionCard(
-                        title = "Внешний вид",
+                        title = strings.appearance,
                         icon = Icons.Rounded.Palette,
                         headerAction = {
                             OutlinedButton(
@@ -349,12 +354,199 @@ fun SettingsDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Сбросить", color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                Text(strings.reset, color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     ) {
+                        // Live mini preview card
                         Text(
-                            text = "Стиль интерфейса",
+                            text = strings.livePreview,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape((18f * appearance.cornerRadiusScale).dp))
+                                .background(appearance.tonalBackground)
+                                .border(1.dp, appearance.tonalBorder, RoundedCornerShape((18f * appearance.cornerRadiusScale).dp))
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            val previewShape = RoundedCornerShape((18f * appearance.cornerRadiusScale).dp)
+                            Box(
+                                modifier = Modifier
+                                    .width(120.dp)
+                                    .height(74.dp)
+                                    .pretairSurface(
+                                        appearance = appearance,
+                                        shape = previewShape,
+                                        isHovered = true,
+                                        isAccentTinted = false,
+                                        useHazeBackdrop = false
+                                    )
+                                    .padding(10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape((10f * appearance.cornerRadiusScale).dp))
+                                            .background(appearance.accent),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text("P", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                    }
+                                    Text(
+                                        text = "Pretair",
+                                        color = PretairColors.TextPrimary,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (settings.uiStyle == UiStyle.LIQUID_GLASS) "Liquid Glass" else "Material 3",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PretairColors.TextPrimary
+                                )
+                                Text(
+                                    text = "${(settings.surfaceOpacity * 100).roundToInt()}% · ${(settings.cornerRadiusScale * 100).roundToInt()}% · ${if (settings.fontId == "ndot77") "Ndot 77" else settings.fontId}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = PretairColors.TextSecondary
+                                )
+                            }
+                            // Language toggle (RU / EN)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                listOf("ru" to "RU", "en" to "EN").forEach { (code, label) ->
+                                    val selected = settings.appLanguage == code
+                                    Box(
+                                        modifier = Modifier
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (selected) appearance.accent else appearance.tonalSurfaceElevated)
+                                            .border(
+                                                1.dp,
+                                                if (selected) appearance.accent else appearance.tonalBorder,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable { onUpdateSettings { it.copy(appLanguage = code) } }
+                                            .padding(horizontal = 12.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (selected) Color.White else PretairColors.TextPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        // One-tap Theme Presets
+                        Text(
+                            text = strings.themePresets,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(
+                                Triple("Nothing Dark", 0xFFFF2D55, 0xFF07080A) to { s: LauncherSettings ->
+                                    s.copy(
+                                        uiStyle = UiStyle.MATERIAL3,
+                                        accentColorHex = 0xFFFF2D55,
+                                        backgroundColorHex = 0xFF07080A,
+                                        fontId = "ndot77",
+                                        cornerRadiusScale = 0.45f,
+                                        tintIconsWithAccent = true,
+                                        surfaceOpacity = 0.96f
+                                    )
+                                },
+                                Triple("Liquid Neon", 0xFF22D3EE, 0xFF0E1525) to { s: LauncherSettings ->
+                                    s.copy(
+                                        uiStyle = UiStyle.LIQUID_GLASS,
+                                        accentColorHex = 0xFF22D3EE,
+                                        backgroundColorHex = 0xFF0E1525,
+                                        glassBlurDp = 26f,
+                                        cornerRadiusScale = 1.0f,
+                                        tintIconsWithAccent = false,
+                                        surfaceOpacity = 0.72f
+                                    )
+                                },
+                                Triple("Minimal Glass", 0xFF94A3B8, 0xFF121418) to { s: LauncherSettings ->
+                                    s.copy(
+                                        uiStyle = UiStyle.LIQUID_GLASS,
+                                        accentColorHex = 0xFF94A3B8,
+                                        backgroundColorHex = 0xFF121418,
+                                        glassBlurDp = 20f,
+                                        cornerRadiusScale = 0.85f,
+                                        tintIconsWithAccent = false,
+                                        surfaceOpacity = 0.65f
+                                    )
+                                },
+                                Triple("iOS Tinted", 0xFF8B5CF6, 0xFF141022) to { s: LauncherSettings ->
+                                    s.copy(
+                                        uiStyle = UiStyle.LIQUID_GLASS,
+                                        accentColorHex = 0xFF8B5CF6,
+                                        backgroundColorHex = 0xFF141022,
+                                        fontId = "system",
+                                        cornerRadiusScale = 1.2f,
+                                        tintIconsWithAccent = true,
+                                        surfaceOpacity = 0.78f
+                                    )
+                                }
+                            ).forEach { (meta, transform) ->
+                                val (presetName, accentHex, _) = meta
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(appearance.tonalSurfaceElevated)
+                                        .border(1.dp, Color(accentHex).copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                        .clickable { onUpdateSettings(transform) }
+                                        .padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(accentHex))
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = presetName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = PretairColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Text(
+                            text = strings.uiStyle,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = PretairColors.TextPrimary
                         )
@@ -452,7 +644,20 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(18.dp))
 
                         LabeledSliderRow(
-                            title = "Масштаб интерфейса",
+                            title = strings.cornerRadius,
+                            valueText = "${(settings.cornerRadiusScale * 100).roundToInt()}%",
+                            value = settings.cornerRadiusScale,
+                            valueRange = 0.25f..1.4f,
+                            onValueChange = { v ->
+                                val snapped = (v * 20f).roundToInt() / 20f
+                                onUpdateSettings { it.copy(cornerRadiusScale = snapped) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LabeledSliderRow(
+                            title = strings.uiScale,
                             valueText = "${(settings.uiScale * 100).roundToInt()}%",
                             value = settings.uiScale,
                             valueRange = 0.8f..1.3f,
@@ -586,11 +791,33 @@ fun SettingsDialog(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         SettingSwitchRow(
-                            title = "Широкие карточки-баннеры (16:9)",
+                            title = strings.bannerCards,
                             subtitle = "Отображает игры в виде широких обложек; для каждой игры можно поставить свою картинку в меню ⋮",
                             checked = settings.useBannerCards,
                             onCheckedChange = { enabled ->
                                 onUpdateSettings { it.copy(useBannerCards = enabled) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingSwitchRow(
+                            title = strings.showDock,
+                            subtitle = "Закрепляет до 6 избранных приложений в плавающей панели внизу экрана (добавляется через меню ⋮)",
+                            checked = settings.showDock,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(showDock = enabled) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        SettingSwitchRow(
+                            title = strings.showHomeWidgets,
+                            subtitle = "Показывает компактную полосу CPU / RAM / Свободное место прямо на главном экране",
+                            checked = settings.showHomeWidgets,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(showHomeWidgets = enabled) }
                             }
                         )
 
@@ -1036,6 +1263,16 @@ fun SettingsDialog(
                                 Text("Импорт из JSON", color = PretairColors.TextPrimary)
                             }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { showClearHomeConfirm = true },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                        ) {
+                            Text(strings.clearHome, color = PretairColors.Danger)
+                        }
                     }
 
                     // Section 5: Updates & About
@@ -1163,6 +1400,42 @@ fun SettingsDialog(
                 showBackgroundColorPicker = false
             },
             onDismiss = { showBackgroundColorPicker = false }
+        )
+    }
+
+    if (showClearHomeConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showClearHomeConfirm = false },
+            containerColor = appearance.tonalSurfaceElevated,
+            titleContentColor = PretairColors.TextPrimary,
+            textContentColor = PretairColors.TextSecondary,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(strings.clearHomeConfirmTitle) },
+            text = { Text(strings.clearHomeConfirmText) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearAllHomeItems()
+                        showClearHomeConfirm = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = PretairColors.Danger,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(strings.clearHome)
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { showClearHomeConfirm = false },
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(strings.cancel, color = PretairColors.TextSecondary)
+                }
+            }
         )
     }
 }

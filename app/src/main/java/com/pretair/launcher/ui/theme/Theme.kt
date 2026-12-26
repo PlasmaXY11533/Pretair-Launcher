@@ -100,6 +100,7 @@ data class PretairAppearance(
     val tonalBorder: Color = PretairColors.Border,
     val uiScale: Float = 1.0f,
     val iconScale: Float = 1.15f,
+    val cornerRadiusScale: Float = 1.0f,
     val tintIconsWithAccent: Boolean = false,
     val surfaceOpacity: Float = 0.92f,
     val glassBlurDp: Float = 22f,
@@ -325,6 +326,7 @@ fun PretairTheme(
             tonalBorder = tonalBorder,
             uiScale = settings.uiScale.coerceIn(0.8f, 1.3f),
             iconScale = settings.iconScale.coerceIn(0.85f, 1.4f),
+            cornerRadiusScale = settings.cornerRadiusScale.coerceIn(0.25f, 1.4f),
             tintIconsWithAccent = settings.tintIconsWithAccent,
             surfaceOpacity = settings.surfaceOpacity.coerceIn(0.25f, 1.0f),
             glassBlurDp = settings.glassBlurDp.coerceIn(8f, 36f),
@@ -355,7 +357,11 @@ fun PretairTheme(
         )
     }
 
-    CompositionLocalProvider(LocalPretairAppearance provides appearance) {
+    val strings = remember(settings.appLanguage) { stringsForLanguage(settings.appLanguage) }
+    CompositionLocalProvider(
+        LocalPretairAppearance provides appearance,
+        LocalPretairStrings provides strings
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,

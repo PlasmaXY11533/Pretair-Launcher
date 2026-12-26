@@ -9,10 +9,22 @@ enum class UiStyle {
 }
 
 @Serializable
+enum class SortMode {
+    MANUAL,
+    ALPHABETICAL,
+    MOST_USED,
+    RECENT,
+    VR_FIRST
+}
+
+@Serializable
 data class LauncherState(
     val folders: List<Folder> = emptyList(),
     val pinnedApps: List<PinnedApp> = emptyList(),
     val recentPackages: List<String> = emptyList(),
+    val dockPackages: List<String> = emptyList(),
+    val launchCounts: Map<String, Int> = emptyMap(),
+    val lastLaunchedAt: Map<String, Long> = emptyMap(),
     val settings: LauncherSettings = LauncherSettings()
 )
 
@@ -21,7 +33,8 @@ data class Folder(
     val id: String,
     val name: String,
     val sortOrder: Int,
-    val previewGridSize: Int = 2
+    val previewGridSize: Int = 2,
+    val isLocked: Boolean = false
 )
 
 @Serializable
@@ -44,6 +57,7 @@ data class LauncherSettings(
     val uiScale: Float = 1.0f,
     val iconScale: Float = 1.15f,
     val fontScale: Float = 1.0f,
+    val cornerRadiusScale: Float = 1.0f,
     val fontId: String = "ndot77",
     val customFontPath: String? = null,
     val customFontName: String? = null,
@@ -53,6 +67,11 @@ data class LauncherSettings(
     val wallpaperDim: Float = 0.45f,
     val useBannerCards: Boolean = false,
     val tintIconsWithAccent: Boolean = false,
+    val showDock: Boolean = true,
+    val showHomeWidgets: Boolean = true,
+    val sortMode: SortMode = SortMode.MANUAL,
+    val folderPinCode: String? = null,
+    val appLanguage: String = "ru",
     val sessionReminderMinutes: Int = 0,
     val showSystemProcesses: Boolean = false
 )

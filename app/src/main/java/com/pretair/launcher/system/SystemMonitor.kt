@@ -201,6 +201,7 @@ class SystemMonitor(context: Context) {
         const val ACTION_WIFI = Settings.ACTION_WIFI_SETTINGS
         const val ACTION_BLUETOOTH = Settings.ACTION_BLUETOOTH_SETTINGS
         const val ACTION_APPS = Settings.ACTION_APPLICATION_SETTINGS
+        const val ACTION_STORAGE = Settings.ACTION_INTERNAL_STORAGE_SETTINGS
         const val ACTION_ANDROID_SETTINGS = Settings.ACTION_SETTINGS
     }
 }

@@ -170,6 +170,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun clearAllHomeItems() {
+        viewModelScope.launch {
+            val updated = repository.clearAllHomeItems()
+            _uiState.update { it.copy(launcherState = updated, openFolderId = null) }
+            postMessage("Главный экран очищен")
+        }
+    }
+
+    fun toggleDockPackage(packageName: String) {
+        viewModelScope.launch {
+            val wasInDock = packageName in _uiState.value.launcherState.dockPackages
+            val updated = repository.toggleDockPackage(packageName)
+            _uiState.update { it.copy(launcherState = updated) }
+            postMessage(if (wasInDock) "Убрано из Dock" else "Добавлено в Dock")
+        }
+    }
+
+    fun setFolderLocked(folderId: String, locked: Boolean, newPinCode: String? = null) {
+        viewModelScope.launch {
+            val updated = repository.setFolderLocked(folderId, locked, newPinCode)
+            _uiState.update {
+                it.copy(
+                    launcherState = updated,
+                    openFolderId = if (locked && it.openFolderId == folderId) null else it.openFolderId
+                )
+            }
+            postMessage(if (locked) "Папка защищена PIN-кодом" else "PIN-код с папки снят")
+        }
+    }
+
     fun resetAppearanceSettings() {
         viewModelScope.launch {
             repository.clearWallpaper()
@@ -187,6 +217,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     iconScale = defaults.iconScale,
                     fontScale = defaults.fontScale,
                     fontId = defaults.fontId,
+                    cornerRadiusScale = defaults.cornerRadiusScale,
                     tintIconsWithAccent = defaults.tintIconsWithAccent,
                     useBannerCards = defaults.useBannerCards
                 )

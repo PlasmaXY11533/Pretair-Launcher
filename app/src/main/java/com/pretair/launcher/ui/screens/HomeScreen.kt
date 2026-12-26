@@ -71,11 +71,13 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
@@ -131,17 +133,21 @@ import coil.decode.GifDecoder
 import coil.decode.ImageDecoderDecoder
 import coil.request.ImageRequest
 import com.pretair.launcher.data.Folder
+import com.pretair.launcher.data.InstalledApp
 import com.pretair.launcher.data.LauncherSettings
 import com.pretair.launcher.data.PinnedApp
+import com.pretair.launcher.data.SortMode
 import com.pretair.launcher.system.SystemSnapshot
 import com.pretair.launcher.system.UpdateInfo
 import com.pretair.launcher.ui.LauncherUiState
 import com.pretair.launcher.ui.LauncherViewModel
 import com.pretair.launcher.ui.UpdateBannerState
+import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.components.AppTile
 import com.pretair.launcher.ui.components.FolderContentDialog
 import com.pretair.launcher.ui.components.FolderTile
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
+import com.pretair.launcher.ui.theme.LocalPretairStrings
 import com.pretair.launcher.ui.theme.PretairColors
 import com.pretair.launcher.ui.theme.pretairSurface
 import dev.chrisbanes.haze.haze
@@ -204,6 +210,9 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onUnpinApp = viewModel::unpinApp,
         onUpdateSettings = viewModel::updateSettings,
         onResetAppearance = viewModel::resetAppearanceSettings,
+        onClearAllHomeItems = viewModel::clearAllHomeItems,
+        onToggleDockPackage = viewModel::toggleDockPackage,
+        onSetFolderLocked = viewModel::setFolderLocked,
         onResetSessionTimer = viewModel::resetSessionTimer,
         onDismissSessionReminder = viewModel::dismissSessionReminder,
         onExportBackup = viewModel::exportBackup,
@@ -250,6 +259,9 @@ fun HomeScreenContent(
     onUnpinApp: (String) -> Unit,
     onUpdateSettings: ((LauncherSettings) -> LauncherSettings) -> Unit,
     onResetAppearance: () -> Unit,
+    onClearAllHomeItems: () -> Unit,
+    onToggleDockPackage: (String) -> Unit,
+    onSetFolderLocked: (String, Boolean, String?) -> Unit,
     onResetSessionTimer: () -> Unit,
     onDismissSessionReminder: () -> Unit,
     onExportBackup: (Uri) -> Unit,
@@ -272,6 +284,7 @@ fun HomeScreenContent(
     onClearMessage: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showAppPickerForFolderId by remember { mutableStateOf<String?>(null) }
@@ -281,6 +294,8 @@ fun HomeScreenContent(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var selectedAppForMovePkg by remember { mutableStateOf<String?>(null) }
+    var folderPendingUnlock by remember { mutableStateOf<Folder?>(null) }
+    var folderPendingSetPin by remember { mutableStateOf<Folder?>(null) }
 
     val itemBounds = remember { mutableStateMapOf<String, Rect>() }
     var draggingKey by remember { mutableStateOf<String?>(null) }
@@ -344,18 +359,20 @@ fun HomeScreenContent(
     val filteredRootApps = remember(
         uiState.rootPinnedApps,
         uiState.launcherState.pinnedApps,
+        uiState.launcherState.launchCounts,
+        uiState.launcherState.lastLaunchedAt,
         uiState.installedAppsMap,
+        settings.sortMode,
         homeQuery,
         quickFilter
     ) {
         val q = homeQuery.trim().lowercase()
-        // In VR / 2D tabs show ALL matching apps regardless of whether they are inside folders!
         val sourceList = if (quickFilter == HomeQuickFilter.ALL) {
             uiState.rootPinnedApps
         } else {
             uiState.launcherState.pinnedApps.sortedBy { it.sortOrder }
         }
-        sourceList.filter { pinned ->
+        val filtered = sourceList.filter { pinned ->
             val isVr = uiState.installedAppsMap[pinned.packageName]?.isVrApp == true
             val matchesFilter = when (quickFilter) {
                 HomeQuickFilter.ALL -> true
@@ -367,6 +384,19 @@ fun HomeScreenContent(
                 pinned.packageName.lowercase().contains(q)
             matchesFilter && matchesQuery
         }
+        when (settings.sortMode) {
+            SortMode.MANUAL -> filtered
+            SortMode.ALPHABETICAL -> filtered.sortedBy { uiState.resolveLabel(it).lowercase() }
+            SortMode.MOST_USED -> filtered.sortedByDescending { uiState.launcherState.launchCounts[it.packageName] ?: 0 }
+            SortMode.RECENT -> filtered.sortedByDescending { uiState.launcherState.lastLaunchedAt[it.packageName] ?: 0L }
+            SortMode.VR_FIRST -> filtered.sortedByDescending { uiState.installedAppsMap[it.packageName]?.isVrApp == true }
+        }
+    }
+
+    val qgoPackageName = remember(uiState.installedApps) {
+        uiState.installedApps.firstOrNull {
+            it.packageName == "com.anagan.qgo" || it.packageName.contains("questgamesoptimizer", ignoreCase = true)
+        }?.packageName
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -498,14 +528,27 @@ fun HomeScreenContent(
                     }
                 }
 
-                // Quick filter + search bar for 16:9 widescreen navigation
+                // Quick filter + sort + search bar for 16:9 widescreen navigation
                 if (hasAnyContent) {
                     HomeQuickControlBar(
                         query = homeQuery,
                         onQueryChange = { homeQuery = it },
                         selectedFilter = quickFilter,
-                        onSelectFilter = { quickFilter = it }
+                        onSelectFilter = { quickFilter = it },
+                        sortMode = settings.sortMode,
+                        onCycleSortMode = {
+                            val values = SortMode.entries
+                            val next = values[(values.indexOf(settings.sortMode) + 1) % values.size]
+                            onUpdateSettings { it.copy(sortMode = next) }
+                        }
                     )
+
+                    if (settings.showHomeWidgets) {
+                        HomeMiniMonitorStrip(
+                            readSystemSnapshot = onReadSystemSnapshot,
+                            onClick = { showWidgetsDialog = true }
+                        )
+                    }
                 }
 
                 when {
@@ -555,7 +598,7 @@ fun HomeScreenContent(
                     }
 
                     else -> {
-                        val canReorder = homeQuery.isBlank() && quickFilter == HomeQuickFilter.ALL
+                        val canReorder = settings.sortMode == SortMode.MANUAL && homeQuery.isBlank() && quickFilter == HomeQuickFilter.ALL
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(
                                 minSize = (if (settings.useBannerCards) 230f else 148f).times(appearance.uiScale).dp
@@ -564,11 +607,11 @@ fun HomeScreenContent(
                                 start = 20.dp,
                                 end = 20.dp,
                                 top = 8.dp,
-                                bottom = 28.dp
+                                bottom = if (settings.showDock && uiState.launcherState.dockPackages.isNotEmpty()) 104.dp else 28.dp
                             ),
                             horizontalArrangement = Arrangement.spacedBy(16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.weight(1f).fillMaxWidth()
                         ) {
                             itemsIndexed(
                                 items = filteredFolders,
@@ -647,10 +690,25 @@ fun HomeScreenContent(
                                     resolveLabel = uiState::resolveLabel,
                                     getCachedIcon = getCachedIcon,
                                     loadIcon = loadIcon,
-                                    onOpen = { onOpenFolder(folder.id) },
+                                    onOpen = {
+                                        if (folder.isLocked && !settings.folderPinCode.isNullOrBlank()) {
+                                            folderPendingUnlock = folder
+                                        } else {
+                                            onOpenFolder(folder.id)
+                                        }
+                                    },
                                     onRename = { folderToRename = folder },
                                     storeIconVersions = uiState.storeIconVersions,
                                     onChangePreviewSize = { newSize -> onChangeFolderPreviewSize(folder.id, newSize) },
+                                    onToggleLock = {
+                                        if (folder.isLocked) {
+                                            onSetFolderLocked(folder.id, false, null)
+                                        } else if (settings.folderPinCode.isNullOrBlank()) {
+                                            folderPendingSetPin = folder
+                                        } else {
+                                            onSetFolderLocked(folder.id, true, null)
+                                        }
+                                    },
                                     onDelete = { folderToDelete = folder },
                                     useBannerHeight = settings.useBannerCards,
                                     isEditMode = isEditMode,
@@ -793,6 +851,8 @@ fun HomeScreenContent(
                                     onResetCustomIcon = { onClearCustomAppIcon(pinned.packageName) },
                                     metaStoreUpdate = uiState.metaStoreUpdates[pinned.packageName],
                                     onOpenMetaStoreUpdate = onOpenMetaStoreUpdate,
+                                    isInDock = pinned.packageName in uiState.launcherState.dockPackages,
+                                    onToggleDock = { onToggleDockPackage(pinned.packageName) },
                                     iconVersion = uiState.storeIconVersions[pinned.packageName] ?: 0,
                                     modifier = appDragMod
                                 )
@@ -802,6 +862,50 @@ fun HomeScreenContent(
                 }
             }
         }
+        // Floating Bottom Dock Bar (always visible across filters/searches when enabled)
+        if (settings.showDock && uiState.launcherState.dockPackages.isNotEmpty() && !uiState.isLoading) {
+            val dockApps = uiState.launcherState.dockPackages.mapNotNull { pkg ->
+                uiState.installedAppsMap[pkg]
+            }
+            if (dockApps.isNotEmpty()) {
+                FloatingDockBar(
+                    dockApps = dockApps,
+                    storeIconVersions = uiState.storeIconVersions,
+                    getCachedIcon = getCachedIcon,
+                    loadIcon = loadIcon,
+                    onLaunchApp = onLaunchApp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 14.dp)
+                )
+            }
+        }
+    }
+
+    // Folder PIN unlock dialog
+    folderPendingUnlock?.let { lockedFolder ->
+        FolderPinDialog(
+            title = "${strings.enterPin} · ${lockedFolder.name}",
+            expectedPin = settings.folderPinCode,
+            onSuccess = {
+                folderPendingUnlock = null
+                onOpenFolder(lockedFolder.id)
+            },
+            onDismiss = { folderPendingUnlock = null }
+        )
+    }
+
+    // Folder PIN setup dialog
+    folderPendingSetPin?.let { folderToLock ->
+        FolderPinDialog(
+            title = strings.setPin,
+            expectedPin = null,
+            onSuccess = { enteredPin ->
+                folderPendingSetPin = null
+                onSetFolderLocked(folderToLock.id, true, enteredPin)
+            },
+            onDismiss = { folderPendingSetPin = null }
+        )
     }
 
     // Open folder modal
@@ -876,6 +980,8 @@ fun HomeScreenContent(
         WidgetsDialog(
             readSystemSnapshot = onReadSystemSnapshot,
             recentApps = recentInstalledApps,
+            launchCounts = uiState.launcherState.launchCounts,
+            qgoPackageName = qgoPackageName,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             onLaunchApp = onLaunchApp,
@@ -899,6 +1005,7 @@ fun HomeScreenContent(
             loadIcon = loadIcon,
             onUpdateSettings = onUpdateSettings,
             onResetAppearance = onResetAppearance,
+            onClearAllHomeItems = onClearAllHomeItems,
             onResetSessionTimer = onResetSessionTimer,
             onExportBackup = onExportBackup,
             onImportBackup = onImportBackup,
@@ -1406,9 +1513,12 @@ private fun HomeQuickControlBar(
     query: String,
     onQueryChange: (String) -> Unit,
     selectedFilter: HomeQuickFilter,
-    onSelectFilter: (HomeQuickFilter) -> Unit
+    onSelectFilter: (HomeQuickFilter) -> Unit,
+    sortMode: SortMode = SortMode.MANUAL,
+    onCycleSortMode: () -> Unit = {}
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
 
     Row(
         modifier = Modifier
@@ -1421,7 +1531,7 @@ private fun HomeQuickControlBar(
             val selected = selectedFilter == tab
             val interactionSource = remember { MutableInteractionSource() }
             val isHovered by interactionSource.collectIsHoveredAsState()
-            val chipShape = RoundedCornerShape(14.dp)
+            val chipShape = RoundedCornerShape((14f * appearance.cornerRadiusScale).dp)
 
             Box(
                 modifier = Modifier
@@ -1442,7 +1552,7 @@ private fun HomeQuickControlBar(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = tab.label,
+                    text = if (tab == HomeQuickFilter.ALL) strings.all else tab.label,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                     ),
@@ -1451,10 +1561,47 @@ private fun HomeQuickControlBar(
             }
         }
 
+        // One-tap sort cycle pill
+        val sortLabel = when (sortMode) {
+            SortMode.MANUAL -> strings.sortManual
+            SortMode.ALPHABETICAL -> strings.sortAlpha
+            SortMode.MOST_USED -> strings.sortMostUsed
+            SortMode.RECENT -> strings.sortRecent
+            SortMode.VR_FIRST -> strings.sortVrFirst
+        }
+        Row(
+            modifier = Modifier
+                .height(44.dp)
+                .pretairSurface(
+                    appearance = appearance,
+                    shape = RoundedCornerShape((14f * appearance.cornerRadiusScale).dp),
+                    isHovered = sortMode != SortMode.MANUAL,
+                    isAccentTinted = sortMode != SortMode.MANUAL,
+                    useHazeBackdrop = true,
+                    borderWidth = 1.dp
+                )
+                .clickable(onClick = onCycleSortMode)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Sort,
+                contentDescription = null,
+                tint = if (sortMode != SortMode.MANUAL) appearance.accentBright else PretairColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = sortLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (sortMode != SortMode.MANUAL) appearance.accentBright else PretairColors.TextPrimary
+            )
+        }
+
         Spacer(modifier = Modifier.weight(1f))
 
         // Compact widescreen search pill
-        val searchShape = RoundedCornerShape(14.dp)
+        val searchShape = RoundedCornerShape((14f * appearance.cornerRadiusScale).dp)
         Row(
             modifier = Modifier
                 .width(260.dp)
@@ -1483,7 +1630,7 @@ private fun HomeQuickControlBar(
             ) {
                 if (query.isEmpty()) {
                     Text(
-                        text = "Быстрый поиск...",
+                        text = strings.searchPlaceholder,
                         style = MaterialTheme.typography.bodyMedium,
                         color = PretairColors.TextMuted
                     )
@@ -1509,6 +1656,220 @@ private fun HomeQuickControlBar(
             }
         }
     }
+}
+
+@Composable
+private fun HomeMiniMonitorStrip(
+    readSystemSnapshot: () -> SystemSnapshot,
+    onClick: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
+    var snap by remember { mutableStateOf(readSystemSnapshot()) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            snap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { readSystemSnapshot() }
+            delay(3_000L)
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
+            .pretairSurface(
+                appearance = appearance,
+                shape = RoundedCornerShape((14f * appearance.cornerRadiusScale).dp),
+                isHovered = false,
+                isAccentTinted = false,
+                useHazeBackdrop = true,
+                borderWidth = 1.dp
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        Text(
+            text = "CPU ${snap.cpuUsagePercent?.let { "$it%" } ?: "${snap.cpuCores}c"}",
+            style = MaterialTheme.typography.labelLarge,
+            color = appearance.accentBright
+        )
+        Text(
+            text = "RAM ${(snap.ramProgress * 100).toInt()}%",
+            style = MaterialTheme.typography.labelLarge,
+            color = PretairColors.TextPrimary
+        )
+        Text(
+            text = String.format(Locale.US, "%s %.1f GB", strings.storage, snap.storageFreeGb),
+            style = MaterialTheme.typography.labelLarge,
+            color = PretairColors.TextPrimary
+        )
+        snap.batteryTempC?.let { temp ->
+            Text(
+                text = String.format(Locale.US, "%.0f°C", temp),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (temp >= 42f) PretairColors.Warning else PretairColors.TextSecondary
+            )
+        }
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = if (snap.isVpnActive) "VPN ON" else if (snap.isWifiConnected) "Wi-Fi" else "Offline",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (snap.isVpnActive || snap.isWifiConnected) PretairColors.Success else PretairColors.TextMuted
+        )
+    }
+}
+
+@Composable
+private fun FloatingDockBar(
+    dockApps: List<InstalledApp>,
+    storeIconVersions: Map<String, Int>,
+    getCachedIcon: (String) -> ImageBitmap?,
+    loadIcon: suspend (String) -> ImageBitmap?,
+    onLaunchApp: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val appearance = LocalPretairAppearance.current
+    val shape = RoundedCornerShape((24f * appearance.cornerRadiusScale).dp)
+
+    Row(
+        modifier = modifier
+            .pretairSurface(
+                appearance = appearance,
+                shape = shape,
+                isHovered = false,
+                isAccentTinted = true,
+                useHazeBackdrop = true,
+                borderWidth = 1.2.dp
+            )
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        dockApps.forEach { app ->
+            val interactionSource = remember { MutableInteractionSource() }
+            val isHovered by interactionSource.collectIsHoveredAsState()
+            Box(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val s = if (isHovered) 1.15f else 1f
+                        scaleX = s
+                        scaleY = s
+                    }
+                    .hoverable(interactionSource)
+                    .clickable(interactionSource = interactionSource, indication = null) {
+                        onLaunchApp(app.packageName)
+                    }
+            ) {
+                AppIconImage(
+                    packageName = app.packageName,
+                    label = app.label,
+                    getCachedIcon = getCachedIcon,
+                    loadIcon = loadIcon,
+                    size = 52.dp,
+                    cornerRadius = (14f * appearance.cornerRadiusScale).dp,
+                    iconVersion = storeIconVersions[app.packageName] ?: 0
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderPinDialog(
+    title: String,
+    expectedPin: String?,
+    onSuccess: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
+    var input by remember { mutableStateOf("") }
+    var isError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = appearance.tonalSurfaceElevated,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Lock, null, tint = appearance.accent)
+                Text(title, style = MaterialTheme.typography.titleLarge, color = PretairColors.TextPrimary)
+            }
+        },
+        text = {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    repeat(4) { idx ->
+                        val filled = idx < input.length
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isError -> PretairColors.Danger
+                                        filled -> appearance.accent
+                                        else -> appearance.tonalSurfaceHover
+                                    }
+                                )
+                        )
+                    }
+                }
+                if (isError) {
+                    Text(strings.wrongPin, color = PretairColors.Danger, style = MaterialTheme.typography.labelLarge)
+                }
+                val rows = listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("C", "0", "⌫"))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { key ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(64.dp, 54.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(appearance.tonalSurface)
+                                        .border(1.dp, appearance.tonalBorder, RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            isError = false
+                                            when (key) {
+                                                "C" -> input = ""
+                                                "⌫" -> if (input.isNotEmpty()) input = input.dropLast(1)
+                                                else -> if (input.length < 4) {
+                                                    input += key
+                                                    if (input.length == 4) {
+                                                        if (expectedPin == null || input == expectedPin) {
+                                                            onSuccess(input)
+                                                        } else {
+                                                            isError = true
+                                                            input = ""
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(key, style = MaterialTheme.typography.titleLarge, color = PretairColors.TextPrimary)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
+                Text(strings.cancel, color = PretairColors.TextSecondary)
+            }
+        }
+    )
 }
 
 @Composable

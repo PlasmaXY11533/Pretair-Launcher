@@ -83,6 +83,8 @@ import java.util.Locale
 fun WidgetsDialog(
     readSystemSnapshot: () -> SystemSnapshot,
     recentApps: List<InstalledApp>,
+    launchCounts: Map<String, Int> = emptyMap(),
+    qgoPackageName: String? = null,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: (String) -> Unit,
@@ -282,6 +284,7 @@ fun WidgetsDialog(
                                 items(recentApps, key = { it.packageName }) { app ->
                                     RecentAppChip(
                                         app = app,
+                                        launchCount = launchCounts[app.packageName] ?: 0,
                                         getCachedIcon = getCachedIcon,
                                         loadIcon = loadIcon,
                                         onClick = {
@@ -332,11 +335,28 @@ fun WidgetsDialog(
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionTile(
+                                title = "Память",
+                                icon = Icons.Rounded.Storage,
+                                onClick = { onOpenSystemAction(SystemMonitor.ACTION_STORAGE) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
                                 title = "Android OS",
                                 icon = Icons.Rounded.Android,
                                 onClick = { onOpenSystemAction(SystemMonitor.ACTION_ANDROID_SETTINGS) },
                                 modifier = Modifier.weight(1f)
                             )
+                            if (qgoPackageName != null) {
+                                QuickActionTile(
+                                    title = "QGO",
+                                    icon = Icons.Rounded.DeveloperBoard,
+                                    onClick = {
+                                        onDismiss()
+                                        onLaunchApp(qgoPackageName)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                             QuickActionTile(
                                 title = if (snapshot.updateCacheSizeMb >= 0.1f) {
                                     String.format(Locale.US, "Кэш (%.0f МБ)", snapshot.updateCacheSizeMb)
@@ -557,6 +577,7 @@ private fun InfoMiniPill(
 @Composable
 private fun RecentAppChip(
     app: InstalledApp,
+    launchCount: Int = 0,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onClick: () -> Unit
@@ -597,7 +618,7 @@ private fun RecentAppChip(
             cornerRadius = 9.dp
         )
         Text(
-            text = app.label,
+            text = if (launchCount > 0) "${app.label} · ×$launchCount" else app.label,
             style = MaterialTheme.typography.labelLarge,
             color = PretairColors.TextPrimary,
             maxLines = 1,

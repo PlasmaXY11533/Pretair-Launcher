@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Dock
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FolderOff
@@ -186,13 +187,17 @@ fun AppTile(
     onResetCustomIcon: (() -> Unit)? = null,
     metaStoreUpdate: MetaStoreAppUpdate? = null,
     onOpenMetaStoreUpdate: ((String) -> Unit)? = null,
+    isInDock: Boolean = false,
+    onToggleDock: (() -> Unit)? = null,
     iconVersion: Int = 0,
     useHazeBackdrop: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = com.pretair.launcher.ui.theme.LocalPretairStrings.current
     val uiScale = appearance.uiScale
     val iconScale = appearance.iconScale
+    val cornerScale = appearance.cornerRadiusScale
 
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -214,7 +219,7 @@ fun AppTile(
         label = "appTileBorderWidth"
     )
 
-    val tileShape = RoundedCornerShape((22f * uiScale).dp)
+    val tileShape = RoundedCornerShape((22f * uiScale * cornerScale).dp)
     val maxTileHeightBonus = ((iconScale - 1.0f).coerceAtLeast(0f) * 32f)
     val tileHeight = if (useBannerCard) {
         (148f * uiScale).dp
@@ -222,7 +227,7 @@ fun AppTile(
         ((174f + maxTileHeightBonus) * uiScale).dp
     }
     val iconSize = (70f * iconScale).coerceIn(52f, 94f).times(uiScale).dp
-    val iconCorner = (iconSize * 0.25f).coerceIn(12.dp, 24.dp)
+    val iconCorner = (iconSize * 0.25f * cornerScale).coerceIn(4.dp, 36.dp)
     val customIconFile = remember(customIconPath) {
         customIconPath?.let { File(it) }?.takeIf { it.exists() }
     }
@@ -515,6 +520,23 @@ fun AppTile(
                         onClick = {
                             menuExpanded = false
                             onRemoveFromFolder()
+                        }
+                    )
+                }
+                if (onToggleDock != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (isInDock) strings.removeFromDock else strings.pinToDock,
+                                color = PretairColors.TextPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Dock, null, tint = appearance.accent)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleDock()
                         }
                     )
                 }
