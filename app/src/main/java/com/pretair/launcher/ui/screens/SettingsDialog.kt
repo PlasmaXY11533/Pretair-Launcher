@@ -121,6 +121,7 @@ import com.pretair.launcher.data.UiStyle
 import com.pretair.launcher.system.UpdateInfo
 import com.pretair.launcher.ui.UpdateBannerState
 import com.pretair.launcher.ui.components.AppIconImage
+import com.pretair.launcher.ui.particles.ParticleConstants
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.LocalPretairStrings
 import com.pretair.launcher.ui.theme.PretairColors
@@ -996,49 +997,60 @@ fun SettingsDialog(
                         }
                     }
 
-                    // Seasonal effects overlay selector (Telegram-style)
+                    // Procedural atmospheric particles (ported from seasons_flow.plugin)
                     SettingsSectionCard(
-                        title = strings.seasonalTitle,
+                        title = if (strings.isEnglish) "Atmospheric Particles" else "Атмосферные частицы",
                         icon = Icons.Rounded.AutoAwesome
                     ) {
-                        val effects = listOf(
-                            Triple("none", strings.seasonalOff, Icons.Rounded.Close),
-                            Triple("snow", strings.seasonalSnow, Icons.Rounded.AcUnit),
-                            Triple("sakura", strings.seasonalSakura, Icons.Rounded.LocalFlorist),
-                            Triple("fireflies", strings.seasonalFireflies, Icons.Rounded.AutoAwesome),
-                            Triple("autumn", strings.seasonalAutumn, Icons.Rounded.Park)
+                        SettingSwitchRow(
+                            title = if (strings.isEnglish) "Enable particles" else "Включить частицы",
+                            subtitle = if (strings.isEnglish) {
+                                "Procedural sprites with 3 depth layers rendered behind cards"
+                            } else {
+                                "Процедурные спрайты с 3 слоями глубины позади карточек"
+                            },
+                            checked = settings.particlesEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(particlesEnabled = enabled) }
+                            }
                         )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val themeNames = if (strings.isEnglish) {
+                            ParticleConstants.THEME_NAMES_EN
+                        } else {
+                            ParticleConstants.THEME_NAMES_RU
+                        }
+                        Text(
+                            text = if (strings.isEnglish) "Theme" else "Тема",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = PretairColors.TextPrimary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            effects.forEach { (id, label, icon) ->
-                                val selected = settings.seasonalEffect == id
-                                Column(
+                            for (idx in 0 until ParticleConstants.THEME_COUNT) {
+                                val selected = settings.particleTheme == idx
+                                Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(78.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .height(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
                                         .border(
                                             if (selected) 1.5.dp else 1.dp,
                                             if (selected) appearance.accent else appearance.tonalBorder,
-                                            RoundedCornerShape(14.dp)
+                                            RoundedCornerShape(12.dp)
                                         )
-                                        .clickable { onUpdateSettings { it.copy(seasonalEffect = id) } }
-                                        .padding(8.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
+                                        .clickable { onUpdateSettings { it.copy(particleTheme = idx) } }
+                                        .padding(horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = if (selected) appearance.accentBright else PretairColors.TextSecondary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = label,
+                                        text = themeNames[idx],
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (selected) appearance.accentBright else PretairColors.TextPrimary,
                                         maxLines = 1,
@@ -1047,6 +1059,111 @@ fun SettingsDialog(
                                 }
                             }
                         }
+
+                        if (settings.particleTheme == 0) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = if (strings.isEnglish) "Snow Style" else "Стиль снега",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = PretairColors.TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            val winterStyles = if (strings.isEnglish) {
+                                listOf(0 to "Bokeh", 1 to "Snowflakes", 2 to "Mixed")
+                            } else {
+                                listOf(0 to "Боке", 1 to "Снежинки", 2 to "Смешанный")
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                winterStyles.forEach { (id, label) ->
+                                    val selected = settings.winterStyle == id
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(42.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
+                                            .border(
+                                                if (selected) 1.5.dp else 1.dp,
+                                                if (selected) appearance.accent else appearance.tonalBorder,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { onUpdateSettings { it.copy(winterStyle = id) } },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) appearance.accentBright else PretairColors.TextPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        val densityLabels = listOf("16", "28", "44", "64")
+                        LabeledSliderRow(
+                            title = if (strings.isEnglish) "Count" else "Количество",
+                            valueText = densityLabels[settings.particleDensity.coerceIn(0, 3)],
+                            value = settings.particleDensity.coerceIn(0, 3).toFloat(),
+                            valueRange = 0f..3f,
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(particleDensity = v.roundToInt().coerceIn(0, 3)) }
+                            }
+                        )
+
+                        val speedLabels = listOf("0.6×", "1.0×", "1.5×")
+                        LabeledSliderRow(
+                            title = if (strings.isEnglish) "Speed" else "Скорость",
+                            valueText = speedLabels[settings.particleSpeed.coerceIn(0, 2)],
+                            value = settings.particleSpeed.coerceIn(0, 2).toFloat(),
+                            valueRange = 0f..2f,
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(particleSpeed = v.roundToInt().coerceIn(0, 2)) }
+                            }
+                        )
+
+                        val windLabels = if (strings.isEnglish) {
+                            listOf("Calm", "Breeze", "Strong")
+                        } else {
+                            listOf("Штиль", "Бриз", "Сильный")
+                        }
+                        LabeledSliderRow(
+                            title = if (strings.isEnglish) "Wind" else "Ветер",
+                            valueText = windLabels[settings.particleWind.coerceIn(0, 2)],
+                            value = settings.particleWind.coerceIn(0, 2).toFloat(),
+                            valueRange = 0f..2f,
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(particleWind = v.roundToInt().coerceIn(0, 2)) }
+                            }
+                        )
+
+                        val sizeLabels = listOf("0.45×", "0.70×", "1.00×", "1.35×", "1.70×")
+                        LabeledSliderRow(
+                            title = if (strings.isEnglish) "Size" else "Размер",
+                            valueText = sizeLabels[settings.particleSize.coerceIn(0, 4)],
+                            value = settings.particleSize.coerceIn(0, 4).toFloat(),
+                            valueRange = 0f..4f,
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(particleSize = v.roundToInt().coerceIn(0, 4)) }
+                            }
+                        )
+
+                        val opLabels = listOf("0.30", "0.55", "0.80", "1.00", "1.30")
+                        LabeledSliderRow(
+                            title = if (strings.isEnglish) "Opacity" else "Прозрачность",
+                            valueText = opLabels[settings.particleOpacity.coerceIn(0, 4)],
+                            value = settings.particleOpacity.coerceIn(0, 4).toFloat(),
+                            valueRange = 0f..4f,
+                            onValueChange = { v ->
+                                onUpdateSettings { it.copy(particleOpacity = v.roundToInt().coerceIn(0, 4)) }
+                            }
+                        )
                     }
                     } // end MEDIA tab
 

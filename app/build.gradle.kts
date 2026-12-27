@@ -22,8 +22,8 @@ android {
         applicationId = "com.pretair.launcher"
         minSdk = 29
         targetSdk = 34
-        versionCode = 23
-        versionName = "2.3.3"
+        versionCode = 24
+        versionName = "2.4.0"
 
         buildConfigField("String", "GITHUB_REPO", "\"PlasmaXY11533/Pretair-Launcher\"")
 
@@ -103,6 +103,9 @@ dependencies {
 
     // Real-time Liquid Glass backdrop blur
     implementation("dev.chrisbanes.haze:haze:1.1.1")
+
+    // Hardware-accelerated seamless looping video wallpaper (ExoPlayer / Media3)
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
