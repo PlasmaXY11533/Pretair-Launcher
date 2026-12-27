@@ -148,15 +148,23 @@ class SystemMonitor(context: Context) {
 
     fun openSystemAction(action: String): Boolean {
         if (action == ACTION_ANDROID_SETTINGS) {
-            val openedAosp = runCatching {
-                val intent = Intent().apply {
-                    component = ComponentName("com.android.settings", "com.android.settings.Settings")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val actions = arrayOf(
+                Settings.ACTION_SETTINGS,
+                Settings.ACTION_APPLICATION_SETTINGS,
+                Settings.ACTION_WIFI_SETTINGS
+            )
+            for (fallbackAction in actions) {
+                try {
+                    val intent = Intent(fallbackAction).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    appContext.startActivity(intent)
+                    return true
+                } catch (_: Throwable) {
+                    // Try next fallback implicit settings intent
                 }
-                appContext.startActivity(intent)
-                true
-            }.getOrDefault(false)
-            if (openedAosp) return true
+            }
+            return false
         }
         return runCatching {
             val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

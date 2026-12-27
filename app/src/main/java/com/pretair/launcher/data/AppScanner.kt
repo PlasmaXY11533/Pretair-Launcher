@@ -90,12 +90,35 @@ class AppScanner(context: Context) {
     }
 
     fun launchApp(packageName: String): Boolean {
+        if (packageName == "com.android.settings") {
+            return openAndroidSettings()
+        }
         val launchIntent = resolveLaunchIntent(packageName) ?: return false
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return runCatching {
             appContext.startActivity(launchIntent)
             true
         }.getOrDefault(false)
+    }
+
+    private fun openAndroidSettings(): Boolean {
+        val actions = arrayOf(
+            android.provider.Settings.ACTION_SETTINGS,
+            android.provider.Settings.ACTION_APPLICATION_SETTINGS,
+            android.provider.Settings.ACTION_WIFI_SETTINGS
+        )
+        for (action in actions) {
+            try {
+                val intent = Intent(action).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(intent)
+                return true
+            } catch (_: Throwable) {
+                // Try next fallback implicit settings intent
+            }
+        }
+        return false
     }
 
     suspend fun loadAppIcon(packageName: String): ImageBitmap? {

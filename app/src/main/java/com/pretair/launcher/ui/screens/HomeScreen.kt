@@ -301,9 +301,6 @@ fun HomeScreenContent(
     LaunchedEffect(uiState.sortedFolders, draggingKey) {
         if (draggingKey == null) workingFolders = uiState.sortedFolders
     }
-    LaunchedEffect(uiState.rootPinnedApps, draggingKey) {
-        if (draggingKey == null) workingRootApps = uiState.rootPinnedApps
-    }
 
     // Subtle iOS-style jiggle angle shared by all tiles in edit mode (per-item phase applied below)
     val jiggleTransition = rememberInfiniteTransition(label = "editJiggle")
@@ -403,6 +400,10 @@ fun HomeScreenContent(
             SortMode.RECENT -> filtered.sortedByDescending { uiState.launcherState.lastLaunchedAt[it.packageName] ?: 0L }
             SortMode.VR_FIRST -> filtered.sortedByDescending { uiState.installedAppsMap[it.packageName]?.isVrApp == true }
         }
+    }
+
+    LaunchedEffect(filteredRootApps, draggingKey) {
+        if (draggingKey == null) workingRootApps = filteredRootApps
     }
 
     val qgoPackageName = remember(uiState.installedApps) {
@@ -624,11 +625,7 @@ fun HomeScreenContent(
                     else -> {
                         val canReorder = settings.sortMode == SortMode.MANUAL && homeQuery.isBlank()
                         val displayFolders = if (canReorder && quickFilter == HomeQuickFilter.ALL) workingFolders else filteredFolders
-                        val displayApps = if (canReorder) {
-                            if (quickFilter == HomeQuickFilter.ALL) workingRootApps else filteredRootApps
-                        } else {
-                            filteredRootApps
-                        }
+                        val displayApps = if (canReorder) workingRootApps else filteredRootApps
 
                         Box(
                             modifier = Modifier
