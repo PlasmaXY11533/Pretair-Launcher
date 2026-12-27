@@ -149,19 +149,6 @@ class SystemMonitor(context: Context) {
 
     fun openSystemAction(action: String): Boolean {
         if (action == ACTION_ANDROID_SETTINGS) {
-            // Exact GoToSettings trick for Meta Quest Horizon OS:
-            // ACTION_APPLICATION_DETAILS_SETTINGS targeting package:com.android.settings
-            try {
-                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:com.android.settings")
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                appContext.startActivity(intent)
-                return true
-            } catch (_: Throwable) {
-                // Fall through to implicit settings intents
-            }
-
             val actions = arrayOf(
                 Settings.ACTION_SETTINGS,
                 Settings.ACTION_APPLICATION_SETTINGS,
@@ -170,7 +157,11 @@ class SystemMonitor(context: Context) {
             for (fallbackAction in actions) {
                 try {
                     val intent = Intent(fallbackAction).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_NEW_DOCUMENT or
+                                Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                        )
                     }
                     appContext.startActivity(intent)
                     return true
