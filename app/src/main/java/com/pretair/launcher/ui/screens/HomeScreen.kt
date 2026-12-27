@@ -622,9 +622,13 @@ fun HomeScreenContent(
                     }
 
                     else -> {
-                        val canReorder = settings.sortMode == SortMode.MANUAL && homeQuery.isBlank() && quickFilter == HomeQuickFilter.ALL
-                        val displayFolders = if (canReorder) workingFolders else filteredFolders
-                        val displayApps = if (canReorder) workingRootApps else filteredRootApps
+                        val canReorder = settings.sortMode == SortMode.MANUAL && homeQuery.isBlank()
+                        val displayFolders = if (canReorder && quickFilter == HomeQuickFilter.ALL) workingFolders else filteredFolders
+                        val displayApps = if (canReorder) {
+                            if (quickFilter == HomeQuickFilter.ALL) workingRootApps else filteredRootApps
+                        } else {
+                            filteredRootApps
+                        }
 
                         Box(
                             modifier = Modifier

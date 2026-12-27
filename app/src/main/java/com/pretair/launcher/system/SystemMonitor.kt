@@ -1,6 +1,7 @@
 package com.pretair.launcher.system
 
 import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -146,6 +147,17 @@ class SystemMonitor(context: Context) {
     }
 
     fun openSystemAction(action: String): Boolean {
+        if (action == ACTION_ANDROID_SETTINGS) {
+            val openedAosp = runCatching {
+                val intent = Intent().apply {
+                    component = ComponentName("com.android.settings", "com.android.settings.Settings")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (openedAosp) return true
+        }
         return runCatching {
             val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             appContext.startActivity(intent)
