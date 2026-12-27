@@ -1467,7 +1467,7 @@ fun SettingsDialog(
                                     runCatching {
                                         val intent = Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse("https://sidequestvr.com/app/367/go-to-settings")
+                                            Uri.parse("https://sidequestvr.com/app/41329/go-to-settings")
                                         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         context.startActivity(intent)
                                     }
