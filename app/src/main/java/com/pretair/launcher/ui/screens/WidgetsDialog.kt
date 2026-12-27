@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeveloperBoard
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Thermostat
@@ -331,21 +332,22 @@ fun WidgetsDialog(
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionTile(
-                                title = strings.quickApps,
-                                icon = Icons.Rounded.Apps,
-                                onClick = { onOpenSystemAction(SystemMonitor.ACTION_APPS) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            QuickActionTile(
                                 title = strings.storage,
                                 icon = Icons.Rounded.Storage,
                                 onClick = { onOpenSystemAction(SystemMonitor.ACTION_STORAGE) },
                                 modifier = Modifier.weight(1f)
                             )
                             QuickActionTile(
-                                title = "Android OS",
-                                icon = Icons.Rounded.Android,
-                                onClick = { onOpenSystemAction(SystemMonitor.ACTION_ANDROID_SETTINGS) },
+                                title = if (snapshot.updateCacheSizeMb >= 0.1f) {
+                                    String.format(Locale.US, "${strings.quickCacheMb} (%.0f MB)", snapshot.updateCacheSizeMb)
+                                } else {
+                                    strings.quickCacheClean
+                                },
+                                icon = Icons.Rounded.CleaningServices,
+                                onClick = {
+                                    onClearUpdateCache()
+                                    snapshot = readSystemSnapshot()
+                                },
                                 modifier = Modifier.weight(1f)
                             )
                             if (qgoPackageName != null) {
@@ -360,16 +362,15 @@ fun WidgetsDialog(
                                 )
                             }
                             QuickActionTile(
-                                title = if (snapshot.updateCacheSizeMb >= 0.1f) {
-                                    String.format(Locale.US, "${strings.quickCacheMb} (%.0f MB)", snapshot.updateCacheSizeMb)
-                                } else {
-                                    strings.quickCacheClean
-                                },
-                                icon = Icons.Rounded.CleaningServices,
-                                onClick = {
-                                    onClearUpdateCache()
-                                    snapshot = readSystemSnapshot()
-                                },
+                                title = strings.quickApps,
+                                icon = Icons.Rounded.Settings,
+                                onClick = { onOpenSystemAction(SystemMonitor.ACTION_APPS) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
+                                title = "Android OS",
+                                icon = Icons.Rounded.Android,
+                                onClick = { onOpenSystemAction(SystemMonitor.ACTION_ANDROID_SETTINGS) },
                                 modifier = Modifier.weight(1f)
                             )
                         }

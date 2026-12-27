@@ -102,6 +102,19 @@ class AppScanner(context: Context) {
     }
 
     private fun openAndroidSettings(): Boolean {
+        // Exact GoToSettings trick for Meta Quest Horizon OS:
+        // ACTION_APPLICATION_DETAILS_SETTINGS targeting package:com.android.settings
+        try {
+            val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = android.net.Uri.parse("package:com.android.settings")
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            appContext.startActivity(intent)
+            return true
+        } catch (_: Throwable) {
+            // Fall through to implicit settings intents
+        }
+
         val actions = arrayOf(
             android.provider.Settings.ACTION_SETTINGS,
             android.provider.Settings.ACTION_APPLICATION_SETTINGS,

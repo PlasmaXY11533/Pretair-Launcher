@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
@@ -148,6 +149,19 @@ class SystemMonitor(context: Context) {
 
     fun openSystemAction(action: String): Boolean {
         if (action == ACTION_ANDROID_SETTINGS) {
+            // Exact GoToSettings trick for Meta Quest Horizon OS:
+            // ACTION_APPLICATION_DETAILS_SETTINGS targeting package:com.android.settings
+            try {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:com.android.settings")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                appContext.startActivity(intent)
+                return true
+            } catch (_: Throwable) {
+                // Fall through to implicit settings intents
+            }
+
             val actions = arrayOf(
                 Settings.ACTION_SETTINGS,
                 Settings.ACTION_APPLICATION_SETTINGS,
