@@ -87,6 +87,7 @@ fun WidgetsDialog(
     recentApps: List<InstalledApp>,
     launchCounts: Map<String, Int> = emptyMap(),
     qgoPackageName: String? = null,
+    goToSettingsPackageName: String? = null,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: (String) -> Unit,
@@ -367,12 +368,17 @@ fun WidgetsDialog(
                                 onClick = { onOpenSystemAction(SystemMonitor.ACTION_APPS) },
                                 modifier = Modifier.weight(1f)
                             )
-                            QuickActionTile(
-                                title = "Android OS",
-                                icon = Icons.Rounded.Android,
-                                onClick = { onOpenSystemAction(SystemMonitor.ACTION_ANDROID_SETTINGS) },
-                                modifier = Modifier.weight(1f)
-                            )
+                            if (goToSettingsPackageName != null) {
+                                QuickActionTile(
+                                    title = "Android OS",
+                                    icon = Icons.Rounded.Android,
+                                    onClick = {
+                                        onDismiss()
+                                        onLaunchApp(goToSettingsPackageName)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

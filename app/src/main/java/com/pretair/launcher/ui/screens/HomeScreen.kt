@@ -411,6 +411,12 @@ fun HomeScreenContent(
             it.packageName == "com.anagan.qgo" || it.packageName.contains("questgamesoptimizer", ignoreCase = true)
         }?.packageName
     }
+    val goToSettingsPackageName = remember(uiState.installedApps) {
+        uiState.installedApps.firstOrNull {
+            it.packageName == "mobi.omegacentauri.gotosettings" ||
+                it.packageName.contains("gotosettings", ignoreCase = true)
+        }?.packageName
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         WallpaperBackdropLayer(
@@ -1162,6 +1168,7 @@ fun HomeScreenContent(
             recentApps = recentInstalledApps,
             launchCounts = uiState.launcherState.launchCounts,
             qgoPackageName = qgoPackageName,
+            goToSettingsPackageName = goToSettingsPackageName,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             onLaunchApp = onLaunchApp,

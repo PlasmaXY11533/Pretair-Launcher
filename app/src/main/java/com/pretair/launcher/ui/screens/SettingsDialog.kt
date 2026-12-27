@@ -1391,6 +1391,101 @@ fun SettingsDialog(
                     } // end SYSTEM tab
 
                     if (selectedTab == SettingsTab.EXTENSIONS) {
+                    // Section 4: GoToSettings (optional Android OS Settings shortcut)
+                    val gtsPackage = remember(installedApps) {
+                        installedApps.firstOrNull {
+                            it.packageName == "mobi.omegacentauri.gotosettings" ||
+                                it.packageName.contains("gotosettings", ignoreCase = true)
+                        }?.packageName
+                    }
+                    val gtsInstalled = gtsPackage != null
+                    SettingsSectionCard(
+                        title = "GoToSettings (Android OS)",
+                        icon = Icons.Rounded.Bolt
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (strings.isEnglish) {
+                                        "Opens the hidden native Android Settings on Meta Quest (useful for VPN, accessibility, apps, and storage). Once installed, an «Android OS» button will automatically appear in Widgets."
+                                    } else {
+                                        "Открывает скрытые стандартные настройки Android на Meta Quest (удобно для VPN, приложений, памяти и специальных возможностей). После установки кнопка «Android OS» автоматически появится в Виджетах."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PretairColors.TextSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (gtsInstalled) PretairColors.SuccessSoft else PretairColors.WarningSoft)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (gtsInstalled) {
+                                        if (strings.isEnglish) "Installed" else "Установлено"
+                                    } else {
+                                        if (strings.isEnglish) "Not installed" else "Не установлено"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (gtsInstalled) PretairColors.Success else PretairColors.Warning
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        if (gtsInstalled && gtsPackage != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val intent = context.packageManager.getLaunchIntentForPackage(gtsPackage)
+                                            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        if (intent != null) context.startActivity(intent)
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.height(46.dp)
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = PretairColors.TextPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    if (strings.isEnglish) "Open GoToSettings" else "Открыть GoToSettings",
+                                    color = PretairColors.TextPrimary
+                                )
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    runCatching {
+                                        val intent = Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse("https://sidequestvr.com/app/367/go-to-settings")
+                                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appearance.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.height(46.dp)
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(if (strings.isEnglish) "Install GoToSettings" else "Установить GoToSettings")
+                            }
+                        }
+                    }
+
                     // Section 4: Advanced / Special Extensions
                     SettingsSectionCard(
                         title = strings.extensionsTitle,
