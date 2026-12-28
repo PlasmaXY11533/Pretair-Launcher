@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -188,6 +189,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onRefreshApps = viewModel::refreshInstalledApps,
         onRefreshPermissions = viewModel::refreshPermissionStatus,
         onLaunchApp = viewModel::launchApp,
+        onCloseActiveVrGame = viewModel::closeActiveVrGame,
         onOpenFolder = viewModel::openFolder,
         onCreateFolder = viewModel::createFolder,
         onRenameFolder = viewModel::renameFolder,
@@ -239,6 +241,7 @@ fun HomeScreenContent(
     onRefreshApps: () -> Unit,
     onRefreshPermissions: () -> Unit,
     onLaunchApp: (String) -> Unit,
+    onCloseActiveVrGame: () -> Unit = {},
     onOpenFolder: (String?) -> Unit,
     onCreateFolder: (String) -> Unit,
     onRenameFolder: (String, String) -> Unit,
@@ -1089,6 +1092,78 @@ fun HomeScreenContent(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = 14.dp)
                     )
+                }
+            }
+        }
+
+        // Bottom-right active VR game status & exit pill
+        val activeVrPkg = uiState.activeVrPackage
+        if (activeVrPkg != null && !uiState.isLoading) {
+            val vrApp = uiState.installedAppsMap[activeVrPkg]
+            val vrLabel = vrApp?.label ?: activeVrPkg
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) mainGlassBackdrop else null
+            ) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 20.dp, bottom = 18.dp)
+                        .pretairSurface(
+                            appearance = appearance,
+                            shape = RoundedCornerShape(18.dp),
+                            isHovered = false,
+                            isAccentTinted = true,
+                            useHazeBackdrop = true,
+                            borderWidth = 1.dp
+                        )
+                        .padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AppIconImage(
+                        packageName = activeVrPkg,
+                        label = vrLabel,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
+                        size = 30.dp,
+                        cornerRadius = 8.dp,
+                        iconVersion = uiState.storeIconVersions[activeVrPkg] ?: 0
+                    )
+                    Text(
+                        text = vrLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = PretairColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 150.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(PretairColors.DangerSoft)
+                            .border(1.dp, PretairColors.Danger.copy(alpha = 0.55f), RoundedCornerShape(11.dp))
+                            .clickable(onClick = onCloseActiveVrGame)
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                tint = PretairColors.Danger,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = if (strings.isEnglish) "Exit" else "Выйти",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = PretairColors.Danger
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -68,6 +68,7 @@ data class LauncherUiState(
     val storeIconVersions: Map<String, Int> = emptyMap(),
     val sessionStartMillis: Long = System.currentTimeMillis(),
     val sessionReminderDismissed: Boolean = false,
+    val activeVrPackage: String? = null,
     val snackbarMessage: String? = null
 ) {
     val sortedFolders: List<Folder>
@@ -519,13 +520,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun launchApp(packageName: String) {
         val launched = scanner.launchApp(packageName)
         if (launched) {
+            val isVr = _uiState.value.installedAppsMap[packageName]?.isVrApp == true
             viewModelScope.launch {
                 val updated = repository.recordRecentLaunch(packageName)
-                _uiState.update { it.copy(launcherState = updated) }
+                _uiState.update {
+                    it.copy(
+                        launcherState = updated,
+                        activeVrPackage = if (isVr) packageName else it.activeVrPackage
+                    )
+                }
             }
         } else {
             postMessage("Не удалось запустить приложение ($packageName)")
         }
+    }
+
+    fun closeActiveVrGame() {
+        val pkg = _uiState.value.activeVrPackage ?: return
+        runCatching {
+            val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+            am?.killBackgroundProcesses(pkg)
+        }
+        // Return cleanly to Horizon OS home / exit the immersive VR game space
+        runCatching {
+            val homeIntent = android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+                addCategory(android.content.Intent.CATEGORY_HOME)
+                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            appContext.startActivity(homeIntent)
+        }
+        _uiState.update { it.copy(activeVrPackage = null) }
     }
 
     fun openFolder(folderId: String?) {
