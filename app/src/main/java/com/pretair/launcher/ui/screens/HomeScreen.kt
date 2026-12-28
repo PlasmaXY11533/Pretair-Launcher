@@ -500,7 +500,10 @@ fun HomeScreenContent(
                     sessionElapsedMinutes = sessionElapsedMinutes,
                     sessionReminderMinutes = settings.sessionReminderMinutes,
                     isVpnActiveProvider = onIsVpnActive,
-                    onRefresh = onRefreshApps,
+                    onRefresh = {
+                        onRefreshApps()
+                        onCheckForUpdates()
+                    },
                     onAddApps = {
                         onRefreshApps()
                         showAppPickerForFolderId = null
