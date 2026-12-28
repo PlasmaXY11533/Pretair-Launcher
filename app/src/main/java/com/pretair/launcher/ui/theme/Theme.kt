@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.pretair.launcher.R
 import com.pretair.launcher.data.LauncherSettings
 import com.pretair.launcher.data.UiStyle
+import com.pretair.launcher.ui.glass.liquidGlassSurface
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -126,93 +127,30 @@ fun Modifier.pretairSurface(
     val effectiveOpacity = appearance.surfaceOpacity.coerceIn(0.22f, 1.0f)
 
     return if (appearance.isLiquidGlass) {
-        val glassTintAlpha = (effectiveOpacity * if (isHovered) 0.38f else 0.24f).coerceIn(0.12f, 0.54f)
+        // Glass.txt optical transparency formula
+        val transparency = (1f - effectiveOpacity).coerceIn(0.25f, 0.95f)
+        val effectiveAlpha = (1.06f - transparency * 0.72f).coerceIn(0.22f, 0.90f)
+        val tintedAlpha = (0.87f * (effectiveAlpha / 0.68f)).coerceIn(0.18f, 0.92f)
         val baseTint = when {
-            isAccentTinted -> lerp(Color(0xFF141B28), appearance.accent, if (isHovered) 0.34f else 0.20f)
-            isHovered -> lerp(Color(0xFF1F2A3C), appearance.accent, 0.18f)
-            else -> lerp(Color(0xFF131822), appearance.accent, 0.09f)
-        }
+            isAccentTinted -> lerp(Color(0xFF101017), appearance.accent, if (isHovered) 0.30f else 0.18f)
+            isHovered -> lerp(Color(0xFF181C26), appearance.accent, 0.16f)
+            else -> lerp(Color(0xFF101017), appearance.accent, 0.06f)
+        }.copy(alpha = tintedAlpha)
 
-        // Specular outer rim: bright top-left light catch -> subtle translucent mid -> colored bottom-right bounce
-        val specularRim = if (isHovered) {
-            Brush.linearGradient(
-                0.0f to Color.White.copy(alpha = 0.80f),
-                0.32f to Color.White.copy(alpha = 0.28f),
-                0.68f to appearance.accentBright.copy(alpha = 0.48f),
-                1.0f to appearance.accent.copy(alpha = 0.65f)
-            )
-        } else {
-            Brush.linearGradient(
-                0.0f to Color.White.copy(alpha = 0.55f),
-                0.28f to Color.White.copy(alpha = 0.14f),
-                0.65f to Color.White.copy(alpha = 0.05f),
-                1.0f to appearance.accentBright.copy(alpha = if (isAccentTinted) 0.45f else 0.28f)
-            )
-        }
-
-        val shadowMod = this.shadow(
-            elevation = if (isHovered) 18.dp else 10.dp,
+        this.liquidGlassSurface(
             shape = shape,
-            clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.42f),
-            spotColor = if (isHovered || isAccentTinted) {
-                appearance.accent.copy(alpha = 0.32f)
-            } else {
-                Color.Black.copy(alpha = 0.48f)
-            }
+            cornerRadiusDp = (22f * appearance.cornerRadiusScale).dp,
+            tintColor = baseTint,
+            blurRadiusDp = appearance.glassBlurDp.coerceIn(0f, 48f),
+            refractionStrength = 0.90f,
+            edgeDistortion = 0.95f,
+            specularHighlight = if (isHovered) 0.90f else 0.72f,
+            depthStrength = 0.76f,
+            isHomePanel = useHazeBackdrop && !isAccentTinted,
+            isHovered = isHovered,
+            accentColor = appearance.accent,
+            borderWidth = if (isHovered) 1.5.dp else 0.75.dp
         )
-
-        val hazeMod = if (useHazeBackdrop && appearance.hazeState != null) {
-            shadowMod.clip(shape).hazeChild(
-                state = appearance.hazeState,
-                style = HazeStyle(
-                    backgroundColor = baseTint,
-                    tint = HazeTint(baseTint.copy(alpha = glassTintAlpha)),
-                    blurRadius = appearance.glassBlurDp.coerceIn(10f, 36f).dp,
-                    noiseFactor = 0.035f
-                )
-            )
-        } else {
-            shadowMod.clip(shape).background(baseTint.copy(alpha = (glassTintAlpha + 0.22f).coerceAtMost(0.84f)))
-        }
-
-        hazeMod
-            // Vertical glass body depth (luminous top meniscus -> clear center -> refracted bottom pool)
-            .background(
-                Brush.verticalGradient(
-                    0.0f to Color.White.copy(alpha = if (isHovered) 0.22f else 0.14f),
-                    0.26f to Color.White.copy(alpha = if (isHovered) 0.07f else 0.04f),
-                    0.72f to Color.Transparent,
-                    1.0f to lerp(Color.Black, appearance.accent, 0.22f).copy(alpha = if (isHovered) 0.14f else 0.18f)
-                )
-            )
-            // Diagonal optical sheen reflection across the curved glass pane
-            .background(
-                Brush.linearGradient(
-                    0.0f to Color.White.copy(alpha = if (isHovered) 0.18f else 0.11f),
-                    0.38f to Color.White.copy(alpha = 0.02f),
-                    0.58f to Color.Transparent,
-                    1.0f to appearance.accentBright.copy(alpha = if (isHovered) 0.12f else 0.06f)
-                )
-            )
-            // Crisp inner top edge bevel (gives real 3D glass thickness)
-            .drawWithContent {
-                drawContent()
-                val topInset = borderWidth.toPx().coerceAtLeast(1f) + 1f
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        0.0f to Color.Transparent,
-                        0.18f to Color.White.copy(alpha = if (isHovered) 0.42f else 0.26f),
-                        0.5f to Color.White.copy(alpha = if (isHovered) 0.55f else 0.34f),
-                        0.82f to Color.White.copy(alpha = if (isHovered) 0.24f else 0.12f),
-                        1.0f to Color.Transparent
-                    ),
-                    start = Offset(0f, topInset),
-                    end = Offset(size.width, topInset),
-                    strokeWidth = 1.2.dp.toPx()
-                )
-            }
-            .border(width = borderWidth, brush = specularRim, shape = shape)
     } else {
         // Modern Material 3 Expressive tonal surface
         val baseSurface = when {

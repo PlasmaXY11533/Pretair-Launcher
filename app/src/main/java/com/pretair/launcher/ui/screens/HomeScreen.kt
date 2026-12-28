@@ -11,6 +11,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.view.Surface
 import android.view.TextureView
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -151,6 +152,9 @@ import com.pretair.launcher.ui.components.FloatingDockBar
 import com.pretair.launcher.ui.components.FolderContentDialog
 import com.pretair.launcher.ui.components.FolderTile
 import com.pretair.launcher.ui.components.WallpaperBackdropLayer
+import com.pretair.launcher.ui.glass.LocalLiquidGlassBackdrop
+import com.pretair.launcher.ui.glass.liquidGlassBackdropSource
+import com.pretair.launcher.ui.glass.rememberLiquidGlassBackdropState
 import com.pretair.launcher.ui.particles.ParticleOverlay
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.LocalPretairStrings
@@ -418,31 +422,56 @@ fun HomeScreenContent(
         }?.packageName
     }
 
+    val ambientGlassBackdrop = rememberLiquidGlassBackdropState("ambient")
+    val mainGlassBackdrop = rememberLiquidGlassBackdropState("main")
+
+    // Outer Box holds Layer 3 (mainGlassBackdrop source) + Layer 4 (FloatingDockBar sibling)
     Box(modifier = Modifier.fillMaxSize()) {
-        WallpaperBackdropLayer(
-            wallpaperPath = settings.wallpaperPath,
-            wallpaperDim = settings.wallpaperDim,
+        // Layer 3: captures Layers 1 + 2 so floating bars refract scrolling apps & panels
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .let { mod ->
-                    val hazeState = appearance.hazeState
-                    if (hazeState != null) mod.haze(state = hazeState) else mod
+                    if (appearance.isLiquidGlass) mod.liquidGlassBackdropSource(mainGlassBackdrop) else mod
                 }
-        )
+        ) {
+            // Layer 1: pure wallpaper + particles (NO UI inside — prevents RenderNode recursion)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .let { mod ->
+                        if (appearance.isLiquidGlass) mod.liquidGlassBackdropSource(ambientGlassBackdrop) else mod
+                    }
+            ) {
+                WallpaperBackdropLayer(
+                    wallpaperPath = settings.wallpaperPath,
+                    wallpaperDim = settings.wallpaperDim,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .let { mod ->
+                            val hazeState = appearance.hazeState
+                            if (hazeState != null) mod.haze(state = hazeState) else mod
+                        }
+                )
 
-        ParticleOverlay(
-            enabled = settings.particlesEnabled,
-            theme = settings.particleTheme,
-            densityIndex = settings.particleDensity,
-            speedIndex = settings.particleSpeed,
-            windIndex = settings.particleWind,
-            sizeIndex = settings.particleSize,
-            opacityIndex = settings.particleOpacity,
-            winterStyle = settings.winterStyle,
-            modifier = Modifier.fillMaxSize()
-        )
+                ParticleOverlay(
+                    enabled = settings.particlesEnabled,
+                    theme = settings.particleTheme,
+                    densityIndex = settings.particleDensity,
+                    speedIndex = settings.particleSpeed,
+                    windIndex = settings.particleWind,
+                    sizeIndex = settings.particleSize,
+                    opacityIndex = settings.particleOpacity,
+                    winterStyle = settings.winterStyle,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
 
-        Scaffold(
+            // Layer 2: main UI receives ONLY ambientGlassBackdrop
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) ambientGlassBackdrop else null
+            ) {
+                Scaffold(
             containerColor = Color.Transparent,
             snackbarHost = {
                 SnackbarHost(hostState = snackbarHostState) { data ->
@@ -1028,26 +1057,32 @@ fun HomeScreenContent(
                 }
             }
         }
+        } // end CompositionLocalProvider (Layer 2)
+        } // end Layer 3 (mainGlassBackdrop source)
 
-        // Floating Bottom Dock Bar (always visible across filters/searches when enabled)
+        // Layer 4: Floating Bottom Dock Bar (sibling above Layer 3, refracts real scrolling content!)
         if (settings.showDock && uiState.launcherState.dockPackages.isNotEmpty() && !uiState.isLoading) {
             val dockApps = uiState.launcherState.dockPackages.mapNotNull { pkg ->
                 uiState.installedAppsMap[pkg]
             }
             if (dockApps.isNotEmpty()) {
-                FloatingDockBar(
-                    dockApps = dockApps,
-                    isEditMode = isEditMode,
-                    jiggleBase = jiggleBase,
-                    storeIconVersions = uiState.storeIconVersions,
-                    getCachedIcon = getCachedIcon,
-                    loadIcon = loadIcon,
-                    onLaunchApp = onLaunchApp,
-                    onSaveDockOrder = onSaveDockOrder,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 14.dp)
-                )
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) mainGlassBackdrop else null
+                ) {
+                    FloatingDockBar(
+                        dockApps = dockApps,
+                        isEditMode = isEditMode,
+                        jiggleBase = jiggleBase,
+                        storeIconVersions = uiState.storeIconVersions,
+                        getCachedIcon = getCachedIcon,
+                        loadIcon = loadIcon,
+                        onLaunchApp = onLaunchApp,
+                        onSaveDockOrder = onSaveDockOrder,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                    )
+                }
             }
         }
     }
