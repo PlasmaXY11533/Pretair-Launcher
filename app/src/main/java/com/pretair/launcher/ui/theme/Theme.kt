@@ -12,6 +12,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -123,55 +126,93 @@ fun Modifier.pretairSurface(
     val effectiveOpacity = appearance.surfaceOpacity.coerceIn(0.22f, 1.0f)
 
     return if (appearance.isLiquidGlass) {
-        val glassTintAlpha = (effectiveOpacity * if (isHovered) 0.42f else 0.30f).coerceIn(0.14f, 0.58f)
+        val glassTintAlpha = (effectiveOpacity * if (isHovered) 0.38f else 0.24f).coerceIn(0.12f, 0.54f)
         val baseTint = when {
-            isAccentTinted -> lerp(Color(0xFF1A2230), appearance.accent, if (isHovered) 0.34f else 0.22f)
-            isHovered -> lerp(Color(0xFF263042), appearance.accent, 0.16f)
-            else -> lerp(Color(0xFF1B202A), appearance.accent, 0.08f)
+            isAccentTinted -> lerp(Color(0xFF141B28), appearance.accent, if (isHovered) 0.34f else 0.20f)
+            isHovered -> lerp(Color(0xFF1F2A3C), appearance.accent, 0.18f)
+            else -> lerp(Color(0xFF131822), appearance.accent, 0.09f)
         }
-        val specularBrush = if (isHovered) {
+
+        // Specular outer rim: bright top-left light catch -> subtle translucent mid -> colored bottom-right bounce
+        val specularRim = if (isHovered) {
             Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.60f),
-                    appearance.accentBright.copy(alpha = 0.55f),
-                    appearance.accent.copy(alpha = 0.45f)
-                )
+                0.0f to Color.White.copy(alpha = 0.80f),
+                0.32f to Color.White.copy(alpha = 0.28f),
+                0.68f to appearance.accentBright.copy(alpha = 0.48f),
+                1.0f to appearance.accent.copy(alpha = 0.65f)
             )
         } else {
             Brush.linearGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.34f),
-                    Color.White.copy(alpha = 0.08f),
-                    appearance.accent.copy(alpha = if (isAccentTinted) 0.36f else 0.18f)
-                )
+                0.0f to Color.White.copy(alpha = 0.55f),
+                0.28f to Color.White.copy(alpha = 0.14f),
+                0.65f to Color.White.copy(alpha = 0.05f),
+                1.0f to appearance.accentBright.copy(alpha = if (isAccentTinted) 0.45f else 0.28f)
             )
         }
 
+        val shadowMod = this.shadow(
+            elevation = if (isHovered) 18.dp else 10.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.42f),
+            spotColor = if (isHovered || isAccentTinted) {
+                appearance.accent.copy(alpha = 0.32f)
+            } else {
+                Color.Black.copy(alpha = 0.48f)
+            }
+        )
+
         val hazeMod = if (useHazeBackdrop && appearance.hazeState != null) {
-            this.clip(shape).hazeChild(
+            shadowMod.clip(shape).hazeChild(
                 state = appearance.hazeState,
                 style = HazeStyle(
                     backgroundColor = baseTint,
                     tint = HazeTint(baseTint.copy(alpha = glassTintAlpha)),
-                    blurRadius = appearance.glassBlurDp.coerceIn(8f, 36f).dp,
-                    noiseFactor = 0.02f
+                    blurRadius = appearance.glassBlurDp.coerceIn(10f, 36f).dp,
+                    noiseFactor = 0.035f
                 )
             )
         } else {
-            this.clip(shape).background(baseTint.copy(alpha = (glassTintAlpha + 0.25f).coerceAtMost(0.88f)))
+            shadowMod.clip(shape).background(baseTint.copy(alpha = (glassTintAlpha + 0.22f).coerceAtMost(0.84f)))
         }
 
         hazeMod
+            // Vertical glass body depth (luminous top meniscus -> clear center -> refracted bottom pool)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = if (isHovered) 0.16f else 0.10f),
-                        Color.White.copy(alpha = 0.02f),
-                        Color.Black.copy(alpha = 0.08f)
-                    )
+                    0.0f to Color.White.copy(alpha = if (isHovered) 0.22f else 0.14f),
+                    0.26f to Color.White.copy(alpha = if (isHovered) 0.07f else 0.04f),
+                    0.72f to Color.Transparent,
+                    1.0f to lerp(Color.Black, appearance.accent, 0.22f).copy(alpha = if (isHovered) 0.14f else 0.18f)
                 )
             )
-            .border(width = borderWidth, brush = specularBrush, shape = shape)
+            // Diagonal optical sheen reflection across the curved glass pane
+            .background(
+                Brush.linearGradient(
+                    0.0f to Color.White.copy(alpha = if (isHovered) 0.18f else 0.11f),
+                    0.38f to Color.White.copy(alpha = 0.02f),
+                    0.58f to Color.Transparent,
+                    1.0f to appearance.accentBright.copy(alpha = if (isHovered) 0.12f else 0.06f)
+                )
+            )
+            // Crisp inner top edge bevel (gives real 3D glass thickness)
+            .drawWithContent {
+                drawContent()
+                val topInset = borderWidth.toPx().coerceAtLeast(1f) + 1f
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        0.0f to Color.Transparent,
+                        0.18f to Color.White.copy(alpha = if (isHovered) 0.42f else 0.26f),
+                        0.5f to Color.White.copy(alpha = if (isHovered) 0.55f else 0.34f),
+                        0.82f to Color.White.copy(alpha = if (isHovered) 0.24f else 0.12f),
+                        1.0f to Color.Transparent
+                    ),
+                    start = Offset(0f, topInset),
+                    end = Offset(size.width, topInset),
+                    strokeWidth = 1.2.dp.toPx()
+                )
+            }
+            .border(width = borderWidth, brush = specularRim, shape = shape)
     } else {
         // Modern Material 3 Expressive tonal surface
         val baseSurface = when {
