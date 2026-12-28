@@ -1089,8 +1089,11 @@ fun HomeScreenContent(
                 }
             }
         }
-    }
 
+        // In-window modal overlays (Layer 4): share the exact same RenderNode backdrop as HomeScreen!
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) mainGlassBackdrop else null
+        ) {
     // Folder PIN unlock dialog
     folderPendingUnlock?.let { lockedFolder ->
         FolderPinDialog(
@@ -1250,6 +1253,8 @@ fun HomeScreenContent(
             onDismiss = { showSettingsDialog = false }
         )
     }
+        } // end CompositionLocalProvider (in-window modal overlays)
+    } // end outer Box
 
     // Create folder dialog
     if (showCreateFolderDialog) {

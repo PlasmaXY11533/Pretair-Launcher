@@ -140,12 +140,12 @@ fun Modifier.pretairSurface(
         val profileBlurScale = 1.15f
         val isPanel = useHazeBackdrop && !isAccentTinted
         val transparency = if (isPanel) {
-            appearance.glassPanelTransparency.coerceIn(0.25f, 0.95f)
+            appearance.glassPanelTransparency.coerceIn(0.10f, 0.95f)
         } else {
-            appearance.glassTransparency.coerceIn(0.25f, 0.95f)
+            appearance.glassTransparency.coerceIn(0.10f, 0.95f)
         }
         // More translucent so real blurred + refracted background shines through
-        val effectiveAlpha = (0.76f - transparency * 0.56f).coerceIn(0.14f, 0.68f)
+        val effectiveAlpha = (0.78f - transparency * 0.68f).coerceIn(0.10f, 0.72f)
         val baseTint = when {
             isAccentTinted -> lerp(Color(0xFF101017), appearance.accent, if (isHovered) 0.28f else 0.16f)
             isHovered -> lerp(Color(0xFF1A1E2A), appearance.accent, 0.14f)
@@ -330,8 +330,8 @@ fun PretairTheme(
             surfaceOpacity = settings.surfaceOpacity.coerceIn(0.25f, 1.0f),
             glassBlurDp = settings.glassBlurDp.coerceIn(0f, 48f),
             glassPanelBlurDp = settings.glassPanelBlurDp.coerceIn(0f, 48f),
-            glassTransparency = settings.glassTransparency.coerceIn(0.25f, 0.95f),
-            glassPanelTransparency = settings.glassPanelTransparency.coerceIn(0.25f, 0.95f),
+            glassTransparency = settings.glassTransparency.coerceIn(0.10f, 0.95f),
+            glassPanelTransparency = settings.glassPanelTransparency.coerceIn(0.10f, 0.95f),
             glassRefraction = settings.glassRefraction.coerceIn(0f, 2.5f),
             glassEdgeDistortion = settings.glassEdgeDistortion.coerceIn(0f, 2.0f),
             glassSpecular = settings.glassSpecular.coerceIn(0f, 1.0f),

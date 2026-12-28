@@ -616,9 +616,12 @@ fun FolderContentDialog(
         label = "folderJiggleBase"
     )
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(80f)
+            .background(Color.Black.copy(alpha = 0.28f)),
+        contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier

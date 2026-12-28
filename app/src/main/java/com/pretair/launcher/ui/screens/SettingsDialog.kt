@@ -111,6 +111,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -274,9 +275,12 @@ fun SettingsDialog(
         settings.wallpaperPath?.let { File(it).name }
     }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(90f)
+            .background(Color.Black.copy(alpha = 0.28f)),
+        contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
@@ -952,7 +956,7 @@ fun SettingsDialog(
                                 title = if (strings.isEnglish) "Background Transparency" else "Прозрачность фона",
                                 valueText = "${(settings.glassPanelTransparency * 100).roundToInt()}%",
                                 value = settings.glassPanelTransparency,
-                                valueRange = 0.25f..0.95f,
+                                valueRange = 0.10f..0.95f,
                                 onValueChange = { v ->
                                     onUpdateSettings { it.copy(glassPanelTransparency = (v * 20f).roundToInt() / 20f) }
                                 }
