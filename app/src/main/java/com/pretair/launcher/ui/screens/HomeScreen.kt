@@ -479,17 +479,7 @@ fun HomeScreenContent(
                 LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) ambientGlassBackdrop else null
             ) {
                 Scaffold(
-            containerColor = Color.Transparent,
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = appearance.tonalSurfaceElevated,
-                        contentColor = PretairColors.TextPrimary,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                }
-            }
+            containerColor = Color.Transparent
         ) { innerPadding ->
             Column(
                 modifier = Modifier
@@ -1166,6 +1156,27 @@ fun HomeScreenContent(
                     }
                 }
             }
+        }
+
+        // Floating Snackbar rendered ABOVE the dock bar and any app tiles
+        val dockVisible = settings.showDock && uiState.launcherState.dockPackages.isNotEmpty() && !uiState.isLoading
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .zIndex(95f)
+                .padding(
+                    start = 24.dp,
+                    end = 24.dp,
+                    bottom = if (dockVisible) 98.dp else 18.dp
+                )
+        ) { data ->
+            Snackbar(
+                snackbarData = data,
+                containerColor = appearance.tonalSurfaceElevated,
+                contentColor = PretairColors.TextPrimary,
+                shape = RoundedCornerShape(14.dp)
+            )
         }
 
         // In-window modal overlays (Layer 4): share the exact same RenderNode backdrop as HomeScreen!
