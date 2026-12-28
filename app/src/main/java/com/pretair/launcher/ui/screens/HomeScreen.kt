@@ -21,6 +21,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -2164,10 +2168,8 @@ private fun TopHeaderBar(
             onClick = onCreateFolder
         )
 
-        VrIconPillButton(
-            icon = Icons.Rounded.Refresh,
+        AnimatedRefreshPillButton(
             contentDescription = strings.refresh,
-            showBadgeDot = false,
             onClick = onRefresh
         )
 
@@ -2368,6 +2370,90 @@ private fun VrActionPillButton(
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
             color = if (isPrimary) Color.White else PretairColors.TextPrimary
         )
+    }
+}
+
+@Composable
+private fun AnimatedRefreshPillButton(
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    val appearance = LocalPretairAppearance.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+
+    var animState by remember { mutableIntStateOf(0) } // 0 = idle, 1 = spinning, 2 = check
+    var spinTrigger by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(spinTrigger) {
+        if (spinTrigger == 0) return@LaunchedEffect
+        animState = 1
+        delay(680L)
+        animState = 2
+        delay(1_400L)
+        animState = 0
+    }
+
+    val rotation by animateFloatAsState(
+        targetValue = if (animState == 1) spinTrigger * 360f else (spinTrigger * 360f),
+        animationSpec = tween(durationMillis = 650),
+        label = "refreshSpin"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (isHovered) 1.06f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "refreshScale"
+    )
+    val shape = RoundedCornerShape(16.dp)
+
+    Box(
+        modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .size(48.dp)
+            .pretairSurface(
+                appearance = appearance,
+                shape = shape,
+                isHovered = isHovered || animState == 2,
+                isAccentTinted = animState == 2,
+                useHazeBackdrop = true,
+                borderWidth = if (isHovered) 1.5.dp else 1.dp
+            )
+            .hoverable(interactionSource)
+            .clickable(interactionSource = interactionSource, indication = null) {
+                onClick()
+                spinTrigger++
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        androidx.compose.animation.AnimatedContent(
+            targetState = animState == 2,
+            transitionSpec = {
+                (fadeIn(tween(180)) + androidx.compose.animation.scaleIn(tween(180), initialScale = 0.6f))
+                    .togetherWith(fadeOut(tween(140)) + androidx.compose.animation.scaleOut(tween(140), targetScale = 0.6f))
+            },
+            label = "refreshIconMorph"
+        ) { isCheck ->
+            if (isCheck) {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = contentDescription,
+                    tint = PretairColors.Success,
+                    modifier = Modifier.size(22.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = contentDescription,
+                    tint = PretairColors.TextPrimary,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .graphicsLayer { rotationZ = rotation }
+                )
+            }
+        }
     }
 }
 

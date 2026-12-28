@@ -110,6 +110,7 @@ data class PretairAppearance(
     val glassBlurDp: Float = 24f,
     val glassPanelBlurDp: Float = 24f,
     val glassTransparency: Float = 0.60f,
+    val glassPanelTransparency: Float = 0.50f,
     val glassRefraction: Float = 0.90f,
     val glassEdgeDistortion: Float = 0.95f,
     val glassSpecular: Float = 0.72f,
@@ -137,8 +138,13 @@ fun Modifier.pretairSurface(
 
     return if (appearance.isLiquidGlass) {
         val profileBlurScale = 1.15f
-        val transparency = appearance.glassTransparency.coerceIn(0.25f, 0.95f)
-        // More translucent so real blurred + refracted background shines through like photo 2
+        val isPanel = useHazeBackdrop && !isAccentTinted
+        val transparency = if (isPanel) {
+            appearance.glassPanelTransparency.coerceIn(0.25f, 0.95f)
+        } else {
+            appearance.glassTransparency.coerceIn(0.25f, 0.95f)
+        }
+        // More translucent so real blurred + refracted background shines through
         val effectiveAlpha = (0.76f - transparency * 0.56f).coerceIn(0.14f, 0.68f)
         val baseTint = when {
             isAccentTinted -> lerp(Color(0xFF101017), appearance.accent, if (isHovered) 0.28f else 0.16f)
@@ -146,9 +152,8 @@ fun Modifier.pretairSurface(
             else -> lerp(Color(0xFF101017), appearance.accent, 0.05f)
         }.copy(alpha = effectiveAlpha)
 
-        val isPanel = useHazeBackdrop && !isAccentTinted
-        val rawBlur = if (isPanel) appearance.glassPanelBlurDp else appearance.glassBlurDp
-        val scaledBlur = (rawBlur * profileBlurScale).coerceIn(0f, 48f)
+        // Single unified blur slider across all elements
+        val scaledBlur = (appearance.glassBlurDp * profileBlurScale).coerceIn(0f, 48f)
 
         this.liquidGlassSurface(
             shape = shape,
@@ -326,6 +331,7 @@ fun PretairTheme(
             glassBlurDp = settings.glassBlurDp.coerceIn(0f, 48f),
             glassPanelBlurDp = settings.glassPanelBlurDp.coerceIn(0f, 48f),
             glassTransparency = settings.glassTransparency.coerceIn(0.25f, 0.95f),
+            glassPanelTransparency = settings.glassPanelTransparency.coerceIn(0.25f, 0.95f),
             glassRefraction = settings.glassRefraction.coerceIn(0f, 2.5f),
             glassEdgeDistortion = settings.glassEdgeDistortion.coerceIn(0f, 2.0f),
             glassSpecular = settings.glassSpecular.coerceIn(0f, 1.0f),

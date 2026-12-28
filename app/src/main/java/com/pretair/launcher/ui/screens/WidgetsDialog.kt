@@ -76,6 +76,7 @@ import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.LocalPretairStrings
 import com.pretair.launcher.ui.theme.PretairColors
+import com.pretair.launcher.ui.theme.pretairSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -115,13 +116,26 @@ fun WidgetsDialog(
                 .fillMaxWidth(0.90f)
                 .fillMaxHeight(0.88f),
             shape = RoundedCornerShape(28.dp),
-            color = appearance.tonalBackground,
+            color = if (appearance.isLiquidGlass) Color.Transparent else appearance.tonalBackground,
             tonalElevation = 0.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(1.dp, appearance.tonalBorder, RoundedCornerShape(28.dp))
+                    .let { m ->
+                        if (appearance.isLiquidGlass) {
+                            m.pretairSurface(
+                                appearance = appearance,
+                                shape = RoundedCornerShape(28.dp),
+                                isHovered = false,
+                                isAccentTinted = false,
+                                useHazeBackdrop = true,
+                                borderWidth = 1.dp
+                            )
+                        } else {
+                            m.border(1.dp, appearance.tonalBorder, RoundedCornerShape(28.dp))
+                        }
+                    }
             ) {
                 // Header
                 Row(

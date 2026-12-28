@@ -283,13 +283,26 @@ fun SettingsDialog(
                 .fillMaxWidth(0.88f)
                 .fillMaxHeight(0.88f),
             shape = RoundedCornerShape(28.dp),
-            color = appearance.tonalBackground,
+            color = if (appearance.isLiquidGlass) Color.Transparent else appearance.tonalBackground,
             tonalElevation = 0.dp
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(1.dp, appearance.tonalBorder, RoundedCornerShape(28.dp))
+                    .let { m ->
+                        if (appearance.isLiquidGlass) {
+                            m.pretairSurface(
+                                appearance = appearance,
+                                shape = RoundedCornerShape(28.dp),
+                                isHovered = false,
+                                isAccentTinted = false,
+                                useHazeBackdrop = true,
+                                borderWidth = 1.dp
+                            )
+                        } else {
+                            m.border(1.dp, appearance.tonalBorder, RoundedCornerShape(28.dp))
+                        }
+                    }
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                 // Header
@@ -904,8 +917,8 @@ fun SettingsDialog(
                                         onUpdateSettings {
                                             it.copy(
                                                 glassTransparency = 0.60f,
+                                                glassPanelTransparency = 0.50f,
                                                 glassBlurDp = 24f,
-                                                glassPanelBlurDp = 24f,
                                                 glassRefraction = 0.90f,
                                                 glassEdgeDistortion = 0.95f,
                                                 glassSpecular = 0.72f,
@@ -936,21 +949,21 @@ fun SettingsDialog(
                                 }
                             )
                             LabeledSliderRow(
+                                title = if (strings.isEnglish) "Background Transparency" else "Прозрачность фона",
+                                valueText = "${(settings.glassPanelTransparency * 100).roundToInt()}%",
+                                value = settings.glassPanelTransparency,
+                                valueRange = 0.25f..0.95f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassPanelTransparency = (v * 20f).roundToInt() / 20f) }
+                                }
+                            )
+                            LabeledSliderRow(
                                 title = if (strings.isEnglish) "Backdrop Blur" else "Размытие фона",
                                 valueText = "${settings.glassBlurDp.roundToInt()} dp",
                                 value = settings.glassBlurDp,
                                 valueRange = 0f..48f,
                                 onValueChange = { v ->
                                     onUpdateSettings { it.copy(glassBlurDp = v.roundToInt().toFloat()) }
-                                }
-                            )
-                            LabeledSliderRow(
-                                title = if (strings.isEnglish) "Home Panels Blur" else "Размытие панелей главной",
-                                valueText = "${settings.glassPanelBlurDp.roundToInt()} dp",
-                                value = settings.glassPanelBlurDp,
-                                valueRange = 0f..48f,
-                                onValueChange = { v ->
-                                    onUpdateSettings { it.copy(glassPanelBlurDp = v.roundToInt().toFloat()) }
                                 }
                             )
                             LabeledSliderRow(

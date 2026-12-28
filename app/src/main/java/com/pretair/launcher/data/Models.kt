@@ -65,6 +65,7 @@ data class LauncherSettings(
     val glassBlurDp: Float = 24f,
     val glassPanelBlurDp: Float = 24f,
     val glassTransparency: Float = 0.60f,
+    val glassPanelTransparency: Float = 0.50f,
     val glassRefraction: Float = 0.90f,
     val glassEdgeDistortion: Float = 0.95f,
     val glassSpecular: Float = 0.72f,
