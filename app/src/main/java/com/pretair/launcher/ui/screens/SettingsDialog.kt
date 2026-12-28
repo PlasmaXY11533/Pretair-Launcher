@@ -852,14 +852,171 @@ fun SettingsDialog(
                         )
 
                         if (settings.uiStyle == UiStyle.LIQUID_GLASS) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = PretairColors.BorderSubtle)
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Performance profile selector (Flat / Balanced / Maximum)
+                            Text(
+                                text = if (strings.isEnglish) "Performance Profile" else "Профиль производительности",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = PretairColors.TextPrimary
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val profiles = if (strings.isEnglish) {
+                                    listOf("flat" to "Flat", "balanced" to "Balanced", "max" to "Maximum")
+                                } else {
+                                    listOf("flat" to "Flat", "balanced" to "Баланс", "max" to "Максимум")
+                                }
+                                profiles.forEach { (id, label) ->
+                                    val selected = settings.glassProfile == id
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(44.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
+                                            .border(
+                                                if (selected) 1.5.dp else 1.dp,
+                                                if (selected) appearance.accent else appearance.tonalBorder,
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable { onUpdateSettings { it.copy(glassProfile = id) } },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                            ),
+                                            color = if (selected) appearance.accentBright else PretairColors.TextPrimary
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) "Liquid Glass Optics" else "Оптика Liquid Glass",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = PretairColors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        onUpdateSettings {
+                                            it.copy(
+                                                glassTransparency = 0.60f,
+                                                glassBlurDp = 24f,
+                                                glassPanelBlurDp = 24f,
+                                                glassRefraction = 0.90f,
+                                                glassEdgeDistortion = 0.95f,
+                                                glassSpecular = 0.72f,
+                                                glassBorderContrast = 0.68f,
+                                                glassShadowIntensity = 0.65f,
+                                                glassDepth = 0.76f,
+                                                glassProfile = "balanced"
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier.height(36.dp)
+                                ) {
+                                    Text(strings.reset, color = PretairColors.TextPrimary, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+
                             Spacer(modifier = Modifier.height(10.dp))
+
                             LabeledSliderRow(
-                                title = strings.blurStrength,
+                                title = if (strings.isEnglish) "Transparency" else "Прозрачность",
+                                valueText = "${(settings.glassTransparency * 100).roundToInt()}%",
+                                value = settings.glassTransparency,
+                                valueRange = 0.25f..0.95f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassTransparency = (v * 20f).roundToInt() / 20f) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Backdrop Blur" else "Размытие фона",
                                 valueText = "${settings.glassBlurDp.roundToInt()} dp",
                                 value = settings.glassBlurDp,
-                                valueRange = 8f..36f,
+                                valueRange = 0f..48f,
                                 onValueChange = { v ->
                                     onUpdateSettings { it.copy(glassBlurDp = v.roundToInt().toFloat()) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Home Panels Blur" else "Размытие панелей главной",
+                                valueText = "${settings.glassPanelBlurDp.roundToInt()} dp",
+                                value = settings.glassPanelBlurDp,
+                                valueRange = 0f..48f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassPanelBlurDp = v.roundToInt().toFloat()) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Lens Refraction" else "Преломление линзы",
+                                valueText = "${(settings.glassRefraction * 100).roundToInt()}%",
+                                value = settings.glassRefraction,
+                                valueRange = 0f..2.5f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassRefraction = (v * 20f).roundToInt() / 20f) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Edge Distortion" else "Искажение по краям",
+                                valueText = "${(settings.glassEdgeDistortion * 100).roundToInt()}%",
+                                value = settings.glassEdgeDistortion,
+                                valueRange = 0f..2.0f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassEdgeDistortion = (v * 20f).roundToInt() / 20f) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Specular Highlight" else "Яркость бликов",
+                                valueText = "${(settings.glassSpecular * 100).roundToInt()}%",
+                                value = settings.glassSpecular,
+                                valueRange = 0f..1.0f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassSpecular = (v * 20f).roundToInt() / 20f) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Border Contrast" else "Контраст границ",
+                                valueText = "${(settings.glassBorderContrast * 100).roundToInt()}%",
+                                value = settings.glassBorderContrast,
+                                valueRange = 0f..1.0f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassBorderContrast = (v * 20f).roundToInt() / 20f) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Shadow Intensity" else "Интенсивность теней",
+                                valueText = "${(settings.glassShadowIntensity * 100).roundToInt()}%",
+                                value = settings.glassShadowIntensity,
+                                valueRange = 0f..1.0f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassShadowIntensity = (v * 20f).roundToInt() / 20f) }
+                                }
+                            )
+                            LabeledSliderRow(
+                                title = if (strings.isEnglish) "Volume & Depth" else "Объём и глубина",
+                                valueText = "${(settings.glassDepth * 100).roundToInt()}%",
+                                value = settings.glassDepth,
+                                valueRange = 0f..1.0f,
+                                onValueChange = { v ->
+                                    onUpdateSettings { it.copy(glassDepth = (v * 20f).roundToInt() / 20f) }
                                 }
                             )
                         }

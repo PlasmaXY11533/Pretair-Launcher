@@ -273,33 +273,32 @@ fun Modifier.liquidGlassSurface(
     edgeDistortion: Float = 0.95f,
     specularHighlight: Float = 0.72f,
     depthStrength: Float = 0.76f,
+    borderContrast: Float = 0.68f,
+    shadowIntensity: Float = 0.65f,
     isHomePanel: Boolean = false,
     isHovered: Boolean = false,
     accentColor: Color = Color(0xFF4C8DFF),
-    borderWidth: Dp = if (isHovered) 1.5.dp else 0.75.dp
+    borderWidth: Dp = if (isHovered) 1.5.dp else 0.85.dp
 ): Modifier = composed {
     val backdrop = LocalLiquidGlassBackdrop.current
     val density = LocalDensity.current
     val lensCache = remember { GlassLensCache(if (isHomePanel) "panel" else "bar") }
     var glassPosInRoot by remember { mutableStateOf(Offset.Zero) }
 
-    val clampedElevation = if (isHomePanel) {
-        if (isHovered) 6.dp else 4.dp
-    } else {
-        if (isHovered) 14.dp else 10.dp
-    }
+    val clampedElevation = (if (isHomePanel) 6f else 14f).times(shadowIntensity.coerceIn(0f, 1f)).dp
 
+    val bc = borderContrast.coerceIn(0f, 1f)
     val specularRim = if (isHovered) {
         Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.55f),
-            0.40f to Color.White.copy(alpha = 0.14f),
-            1.0f to accentColor.copy(alpha = 0.45f)
+            0.0f to Color.White.copy(alpha = (0.72f * bc).coerceIn(0.08f, 0.85f)),
+            0.38f to Color.White.copy(alpha = (0.20f * bc).coerceIn(0.03f, 0.35f)),
+            1.0f to accentColor.copy(alpha = (0.55f * bc).coerceIn(0.08f, 0.70f))
         )
     } else {
         Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = if (isHomePanel) 0.18f else 0.28f),
-            0.5f to Color.White.copy(alpha = 0.05f),
-            1.0f to Color.White.copy(alpha = if (isHomePanel) 0.02f else 0.08f)
+            0.0f to Color.White.copy(alpha = ((if (isHomePanel) 0.42f else 0.52f) * bc).coerceIn(0f, 0.65f)),
+            0.48f to Color.White.copy(alpha = (0.10f * bc).coerceIn(0f, 0.22f)),
+            1.0f to Color.White.copy(alpha = ((if (isHomePanel) 0.14f else 0.22f) * bc).coerceIn(0f, 0.35f))
         )
     }
 

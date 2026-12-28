@@ -107,7 +107,16 @@ data class PretairAppearance(
     val cornerRadiusScale: Float = 1.0f,
     val tintIconsWithAccent: Boolean = false,
     val surfaceOpacity: Float = 0.92f,
-    val glassBlurDp: Float = 22f,
+    val glassBlurDp: Float = 24f,
+    val glassPanelBlurDp: Float = 24f,
+    val glassTransparency: Float = 0.60f,
+    val glassRefraction: Float = 0.90f,
+    val glassEdgeDistortion: Float = 0.95f,
+    val glassSpecular: Float = 0.72f,
+    val glassBorderContrast: Float = 0.68f,
+    val glassShadowIntensity: Float = 0.65f,
+    val glassDepth: Float = 0.76f,
+    val glassProfile: String = "balanced",
     val hazeState: HazeState? = null
 ) {
     val isLiquidGlass: Boolean
@@ -127,29 +136,39 @@ fun Modifier.pretairSurface(
     val effectiveOpacity = appearance.surfaceOpacity.coerceIn(0.22f, 1.0f)
 
     return if (appearance.isLiquidGlass) {
-        // Glass.txt optical transparency formula
-        val transparency = (1f - effectiveOpacity).coerceIn(0.25f, 0.95f)
-        val effectiveAlpha = (1.06f - transparency * 0.72f).coerceIn(0.22f, 0.90f)
-        val tintedAlpha = (0.87f * (effectiveAlpha / 0.68f)).coerceIn(0.18f, 0.92f)
+        val profileBlurScale = when (appearance.glassProfile) {
+            "flat" -> 0f
+            "max" -> 1.15f
+            else -> 0.85f
+        }
+        val transparency = appearance.glassTransparency.coerceIn(0.25f, 0.95f)
+        // More translucent so real blurred + refracted background shines through like photo 2
+        val effectiveAlpha = (0.76f - transparency * 0.56f).coerceIn(0.14f, 0.68f)
         val baseTint = when {
-            isAccentTinted -> lerp(Color(0xFF101017), appearance.accent, if (isHovered) 0.30f else 0.18f)
-            isHovered -> lerp(Color(0xFF181C26), appearance.accent, 0.16f)
-            else -> lerp(Color(0xFF101017), appearance.accent, 0.06f)
-        }.copy(alpha = tintedAlpha)
+            isAccentTinted -> lerp(Color(0xFF101017), appearance.accent, if (isHovered) 0.28f else 0.16f)
+            isHovered -> lerp(Color(0xFF1A1E2A), appearance.accent, 0.14f)
+            else -> lerp(Color(0xFF101017), appearance.accent, 0.05f)
+        }.copy(alpha = effectiveAlpha)
+
+        val isPanel = useHazeBackdrop && !isAccentTinted
+        val rawBlur = if (isPanel) appearance.glassPanelBlurDp else appearance.glassBlurDp
+        val scaledBlur = (rawBlur * profileBlurScale).coerceIn(0f, 48f)
 
         this.liquidGlassSurface(
             shape = shape,
             cornerRadiusDp = (22f * appearance.cornerRadiusScale).dp,
             tintColor = baseTint,
-            blurRadiusDp = appearance.glassBlurDp.coerceIn(0f, 48f),
-            refractionStrength = 0.90f,
-            edgeDistortion = 0.95f,
-            specularHighlight = if (isHovered) 0.90f else 0.72f,
-            depthStrength = 0.76f,
-            isHomePanel = useHazeBackdrop && !isAccentTinted,
+            blurRadiusDp = scaledBlur,
+            refractionStrength = if (appearance.glassProfile == "flat") 0f else appearance.glassRefraction,
+            edgeDistortion = if (appearance.glassProfile == "flat") 0f else appearance.glassEdgeDistortion,
+            specularHighlight = if (isHovered) (appearance.glassSpecular * 1.2f).coerceAtMost(1f) else appearance.glassSpecular,
+            depthStrength = appearance.glassDepth,
+            borderContrast = appearance.glassBorderContrast,
+            shadowIntensity = appearance.glassShadowIntensity,
+            isHomePanel = isPanel,
             isHovered = isHovered,
             accentColor = appearance.accent,
-            borderWidth = if (isHovered) 1.5.dp else 0.75.dp
+            borderWidth = if (isHovered) 1.5.dp else 0.85.dp
         )
     } else {
         // Modern Material 3 Expressive tonal surface
@@ -308,7 +327,16 @@ fun PretairTheme(
             cornerRadiusScale = settings.cornerRadiusScale.coerceIn(0.25f, 1.4f),
             tintIconsWithAccent = settings.tintIconsWithAccent,
             surfaceOpacity = settings.surfaceOpacity.coerceIn(0.25f, 1.0f),
-            glassBlurDp = settings.glassBlurDp.coerceIn(8f, 36f),
+            glassBlurDp = settings.glassBlurDp.coerceIn(0f, 48f),
+            glassPanelBlurDp = settings.glassPanelBlurDp.coerceIn(0f, 48f),
+            glassTransparency = settings.glassTransparency.coerceIn(0.25f, 0.95f),
+            glassRefraction = settings.glassRefraction.coerceIn(0f, 2.5f),
+            glassEdgeDistortion = settings.glassEdgeDistortion.coerceIn(0f, 2.0f),
+            glassSpecular = settings.glassSpecular.coerceIn(0f, 1.0f),
+            glassBorderContrast = settings.glassBorderContrast.coerceIn(0f, 1.0f),
+            glassShadowIntensity = settings.glassShadowIntensity.coerceIn(0f, 1.0f),
+            glassDepth = settings.glassDepth.coerceIn(0f, 1.0f),
+            glassProfile = settings.glassProfile,
             hazeState = hazeState
         )
     }
