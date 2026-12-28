@@ -535,6 +535,51 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun openMetaStorePageForPackage(packageName: String) {
+        val update = _uiState.value.metaStoreUpdates[packageName]
+        if (update != null) {
+            openMetaStoreUpdate(update.storeAppId)
+            return
+        }
+        val opened = runCatching {
+            val intent = android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse("oculus.store://link/products?item_id=$packageName")
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            appContext.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        if (!opened) {
+            runCatching {
+                val webIntent = android.content.Intent(
+                    android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://www.meta.com/experiences/search/?q=$packageName")
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                appContext.startActivity(webIntent)
+            }
+        }
+    }
+
+    fun detectActiveVrGame() {
+        if (_uiState.value.activeVrPackage != null) return
+        val installedMap = _uiState.value.installedAppsMap
+        // Try UsageStatsManager first (works if Usage Access is granted)
+        val detectedFromUsage = runCatching {
+            val usm = appContext.getSystemService(Context.USAGE_STATS_SERVICE) as? android.app.usage.UsageStatsManager
+                ?: return@runCatching null
+            val end = System.currentTimeMillis()
+            val start = end - 10 * 60_000L
+            usm.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, start, end)
+                ?.filter { it.packageName != appContext.packageName && installedMap[it.packageName]?.isVrApp == true }
+                ?.maxByOrNull { it.lastTimeUsed }
+                ?.packageName
+        }.getOrNull()
+
+        if (detectedFromUsage != null) {
+            _uiState.update { it.copy(activeVrPackage = detectedFromUsage) }
+        }
+    }
+
     fun closeActiveVrGame() {
         val pkg = _uiState.value.activeVrPackage ?: return
         runCatching {

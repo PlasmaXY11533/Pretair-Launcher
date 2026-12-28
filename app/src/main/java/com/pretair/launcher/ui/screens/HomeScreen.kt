@@ -218,6 +218,8 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onClearWallpaper = viewModel::clearWallpaper,
         onPickCustomFont = viewModel::setCustomFontFromUri,
         onOpenMetaStoreUpdate = viewModel::openMetaStoreUpdate,
+        onOpenMetaStorePage = viewModel::openMetaStorePageForPackage,
+        onDetectActiveVrGame = viewModel::detectActiveVrGame,
         onReadSystemSnapshot = viewModel::readSystemSnapshot,
         onIsVpnActive = viewModel::isVpnActive,
         onOpenSystemAction = viewModel::openSystemAction,
@@ -270,6 +272,8 @@ fun HomeScreenContent(
     onClearWallpaper: () -> Unit,
     onPickCustomFont: (Uri) -> Unit,
     onOpenMetaStoreUpdate: (String) -> Unit,
+    onOpenMetaStorePage: (String) -> Unit = {},
+    onDetectActiveVrGame: () -> Unit = {},
     onReadSystemSnapshot: () -> SystemSnapshot,
     onIsVpnActive: () -> Boolean,
     onOpenSystemAction: (String) -> Unit,
@@ -490,12 +494,14 @@ fun HomeScreenContent(
                     folderCount = uiState.sortedFolders.size,
                     appCount = uiState.launcherState.pinnedApps.size,
                     showPermissionDot = needsPermissionsAttention,
+                    isCheckingUpdates = uiState.updateState is UpdateBannerState.Checking,
                     sessionElapsedMinutes = sessionElapsedMinutes,
                     sessionReminderMinutes = settings.sessionReminderMinutes,
                     isVpnActiveProvider = onIsVpnActive,
                     onRefresh = {
                         onRefreshApps()
                         onCheckForUpdates()
+                        onDetectActiveVrGame()
                     },
                     onAddApps = {
                         onRefreshApps()
@@ -1086,72 +1092,102 @@ fun HomeScreenContent(
             }
         }
 
-        // Bottom-right active VR game status & exit pill
+        // Bottom-right compact 2-row active VR game card (matching user sketch)
         val activeVrPkg = uiState.activeVrPackage
         if (activeVrPkg != null && !uiState.isLoading) {
             val vrApp = uiState.installedAppsMap[activeVrPkg]
             val vrLabel = vrApp?.label ?: activeVrPkg
+            val isMetaStore = vrApp?.isMetaStoreApp == true
             CompositionLocalProvider(
                 LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) mainGlassBackdrop else null
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 20.dp, bottom = 18.dp)
+                        .padding(end = 20.dp, bottom = 16.dp)
+                        .width(216.dp)
                         .pretairSurface(
                             appearance = appearance,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(20.dp),
                             isHovered = false,
                             isAccentTinted = true,
                             useHazeBackdrop = true,
                             borderWidth = 1.dp
                         )
-                        .padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    AppIconImage(
-                        packageName = activeVrPkg,
-                        label = vrLabel,
-                        getCachedIcon = getCachedIcon,
-                        loadIcon = loadIcon,
-                        size = 30.dp,
-                        cornerRadius = 8.dp,
-                        iconVersion = uiState.storeIconVersions[activeVrPkg] ?: 0
-                    )
-                    Text(
-                        text = vrLabel,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = PretairColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 150.dp)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(PretairColors.DangerSoft)
-                            .border(1.dp, PretairColors.Danger.copy(alpha = 0.55f), RoundedCornerShape(11.dp))
-                            .clickable(onClick = onCloseActiveVrGame)
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
+                    // Row 1: Icon + Title + Subtitle
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        AppIconImage(
+                            packageName = activeVrPkg,
+                            label = vrLabel,
+                            getCachedIcon = getCachedIcon,
+                            loadIcon = loadIcon,
+                            size = 42.dp,
+                            cornerRadius = 11.dp,
+                            iconVersion = uiState.storeIconVersions[activeVrPkg] ?: 0
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = vrLabel,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = PretairColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (strings.isEnglish) "VR · Running" else "VR · Запущено",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PretairColors.Success,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Row 2: Wide red Exit button + optional circular (i) Meta Store button
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(Color(0xFFDC2626))
+                                .clickable(onClick = onCloseActiveVrGame),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = null,
-                                tint = PretairColors.Danger,
-                                modifier = Modifier.size(15.dp)
+                                contentDescription = if (strings.isEnglish) "Exit" else "Выйти",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
                             )
-                            Text(
-                                text = if (strings.isEnglish) "Exit" else "Выйти",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = PretairColors.Danger
-                            )
+                        }
+
+                        if (isMetaStore) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(appearance.tonalSurfaceHover)
+                                    .border(1.dp, appearance.tonalBorder, CircleShape)
+                                    .clickable { onOpenMetaStorePage(activeVrPkg) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "i",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = PretairColors.TextPrimary
+                                )
+                            }
                         }
                     }
                 }
@@ -2164,6 +2200,7 @@ private fun TopHeaderBar(
     folderCount: Int,
     appCount: Int,
     showPermissionDot: Boolean,
+    isCheckingUpdates: Boolean = false,
     sessionElapsedMinutes: Int,
     sessionReminderMinutes: Int,
     isVpnActiveProvider: () -> Boolean,
@@ -2264,6 +2301,7 @@ private fun TopHeaderBar(
 
         AnimatedRefreshPillButton(
             contentDescription = strings.refresh,
+            isCheckingUpdates = isCheckingUpdates,
             onClick = onRefresh
         )
 
@@ -2470,28 +2508,37 @@ private fun VrActionPillButton(
 @Composable
 private fun AnimatedRefreshPillButton(
     contentDescription: String,
+    isCheckingUpdates: Boolean = false,
     onClick: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
 
-    var animState by remember { mutableIntStateOf(0) } // 0 = idle, 1 = spinning, 2 = check
-    var spinTrigger by remember { mutableIntStateOf(0) }
+    var showCheck by remember { mutableStateOf(false) }
+    var wasChecking by remember { mutableStateOf(false) }
 
-    LaunchedEffect(spinTrigger) {
-        if (spinTrigger == 0) return@LaunchedEffect
-        animState = 1
-        delay(680L)
-        animState = 2
-        delay(1_400L)
-        animState = 0
+    LaunchedEffect(isCheckingUpdates) {
+        if (isCheckingUpdates) {
+            showCheck = false
+            wasChecking = true
+        } else if (wasChecking) {
+            wasChecking = false
+            showCheck = true
+            delay(1_400L)
+            showCheck = false
+        }
     }
 
-    val rotation by animateFloatAsState(
-        targetValue = if (animState == 1) spinTrigger * 360f else (spinTrigger * 360f),
-        animationSpec = tween(durationMillis = 650),
-        label = "refreshSpin"
+    val spinTransition = rememberInfiniteTransition(label = "refreshInfiniteSpin")
+    val infiniteAngle by spinTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 750, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "refreshAngle"
     )
     val scale by animateFloatAsState(
         targetValue = if (isHovered) 1.06f else 1f,
@@ -2510,20 +2557,19 @@ private fun AnimatedRefreshPillButton(
             .pretairSurface(
                 appearance = appearance,
                 shape = shape,
-                isHovered = isHovered || animState == 2,
-                isAccentTinted = animState == 2,
+                isHovered = isHovered || showCheck || isCheckingUpdates,
+                isAccentTinted = showCheck,
                 useHazeBackdrop = true,
                 borderWidth = if (isHovered) 1.5.dp else 1.dp
             )
             .hoverable(interactionSource)
             .clickable(interactionSource = interactionSource, indication = null) {
                 onClick()
-                spinTrigger++
             },
         contentAlignment = Alignment.Center
     ) {
         androidx.compose.animation.AnimatedContent(
-            targetState = animState == 2,
+            targetState = showCheck,
             transitionSpec = {
                 (fadeIn(tween(180)) + androidx.compose.animation.scaleIn(tween(180), initialScale = 0.6f))
                     .togetherWith(fadeOut(tween(140)) + androidx.compose.animation.scaleOut(tween(140), targetScale = 0.6f))
@@ -2544,7 +2590,7 @@ private fun AnimatedRefreshPillButton(
                     tint = PretairColors.TextPrimary,
                     modifier = Modifier
                         .size(22.dp)
-                        .graphicsLayer { rotationZ = rotation }
+                        .graphicsLayer { rotationZ = if (isCheckingUpdates) infiniteAngle else 0f }
                 )
             }
         }
