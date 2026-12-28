@@ -136,11 +136,7 @@ fun Modifier.pretairSurface(
     val effectiveOpacity = appearance.surfaceOpacity.coerceIn(0.22f, 1.0f)
 
     return if (appearance.isLiquidGlass) {
-        val profileBlurScale = when (appearance.glassProfile) {
-            "flat" -> 0f
-            "max" -> 1.15f
-            else -> 0.85f
-        }
+        val profileBlurScale = 1.15f
         val transparency = appearance.glassTransparency.coerceIn(0.25f, 0.95f)
         // More translucent so real blurred + refracted background shines through like photo 2
         val effectiveAlpha = (0.76f - transparency * 0.56f).coerceIn(0.14f, 0.68f)
@@ -159,8 +155,8 @@ fun Modifier.pretairSurface(
             cornerRadiusDp = (22f * appearance.cornerRadiusScale).dp,
             tintColor = baseTint,
             blurRadiusDp = scaledBlur,
-            refractionStrength = if (appearance.glassProfile == "flat") 0f else appearance.glassRefraction,
-            edgeDistortion = if (appearance.glassProfile == "flat") 0f else appearance.glassEdgeDistortion,
+            refractionStrength = appearance.glassRefraction,
+            edgeDistortion = appearance.glassEdgeDistortion,
             specularHighlight = if (isHovered) (appearance.glassSpecular * 1.2f).coerceAtMost(1f) else appearance.glassSpecular,
             depthStrength = appearance.glassDepth,
             borderContrast = appearance.glassBorderContrast,

@@ -71,7 +71,7 @@ data class LauncherSettings(
     val glassBorderContrast: Float = 0.68f,
     val glassShadowIntensity: Float = 0.65f,
     val glassDepth: Float = 0.76f,
-    val glassProfile: String = "balanced",
+    val glassProfile: String = "max",
     val wallpaperPath: String? = null,
     val wallpaperDim: Float = 0.45f,
     val seasonalEffect: String = "none",

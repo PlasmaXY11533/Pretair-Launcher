@@ -625,14 +625,23 @@ fun FolderContentDialog(
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.84f),
             shape = RoundedCornerShape(28.dp),
-            color = appearance.tonalBackground,
+            color = if (appearance.isLiquidGlass) Color.Transparent else appearance.tonalBackground,
             tonalElevation = 0.dp
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .border(1.dp, appearance.tonalBorder, RoundedCornerShape(28.dp))
+                    .pretairSurface(
+                        appearance = appearance,
+                        shape = RoundedCornerShape(28.dp),
+                        isHovered = false,
+                        isAccentTinted = false,
+                        useHazeBackdrop = true,
+                        borderWidth = 1.dp
+                    )
+            ) {
+            Column(
+                modifier = Modifier.fillMaxSize()
             ) {
                 // Header
                 Row(
@@ -954,7 +963,7 @@ fun FolderContentDialog(
                                     isInDock = pinned.packageName in dockPackages,
                                     onToggleDock = { onToggleDock(pinned.packageName) },
                                     iconVersion = storeIconVersions[pinned.packageName] ?: 0,
-                                    useHazeBackdrop = false,
+                                    useHazeBackdrop = true,
                                     modifier = dragModifier
                                 )
                             }

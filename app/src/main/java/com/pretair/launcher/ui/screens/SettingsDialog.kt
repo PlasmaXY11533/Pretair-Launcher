@@ -121,6 +121,9 @@ import com.pretair.launcher.data.UiStyle
 import com.pretair.launcher.system.UpdateInfo
 import com.pretair.launcher.ui.UpdateBannerState
 import com.pretair.launcher.ui.components.AppIconImage
+import com.pretair.launcher.ui.glass.LocalLiquidGlassBackdrop
+import com.pretair.launcher.ui.glass.liquidGlassBackdropSource
+import com.pretair.launcher.ui.glass.rememberLiquidGlassBackdropState
 import com.pretair.launcher.ui.particles.ParticleConstants
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.LocalPretairStrings
@@ -448,96 +451,126 @@ fun SettingsDialog(
                             }
                         }
                     ) {
-                        // Live mini preview card
+                        // Live mini preview card with diagonal refraction test lines
                         Text(
                             text = strings.livePreview,
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                             color = PretairColors.TextPrimary
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        Row(
+                        val previewBackdrop = rememberLiquidGlassBackdropState("preview")
+                        val previewBgShape = RoundedCornerShape((18f * appearance.cornerRadiusScale).dp)
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape((18f * appearance.cornerRadiusScale).dp))
-                                .background(appearance.tonalBackground)
-                                .border(1.dp, appearance.tonalBorder, RoundedCornerShape((18f * appearance.cornerRadiusScale).dp))
-                                .padding(horizontal = 18.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                .height(104.dp)
+                                .clip(previewBgShape)
+                                .border(1.dp, appearance.tonalBorder, previewBgShape)
                         ) {
-                            val previewShape = RoundedCornerShape((18f * appearance.cornerRadiusScale).dp)
+                            // Backdrop layer with diagonal lines so optical lens refraction is immediately visible
                             Box(
                                 modifier = Modifier
-                                    .width(120.dp)
-                                    .height(74.dp)
-                                    .pretairSurface(
-                                        appearance = appearance,
-                                        shape = previewShape,
-                                        isHovered = true,
-                                        isAccentTinted = false,
-                                        useHazeBackdrop = false
-                                    )
-                                    .padding(10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(34.dp)
-                                            .clip(RoundedCornerShape((10f * appearance.cornerRadiusScale).dp))
-                                            .background(appearance.accent),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text("P", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                    .fillMaxSize()
+                                    .let { m ->
+                                        if (appearance.isLiquidGlass) m.liquidGlassBackdropSource(previewBackdrop) else m
                                     }
-                                    Text(
-                                        text = "Pretair",
-                                        color = PretairColors.TextPrimary,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        maxLines = 1
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawRect(
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(
+                                                appearance.accent.copy(alpha = 0.45f),
+                                                Color(0xFF1A1628),
+                                                Color(0xFF9333EA).copy(alpha = 0.35f)
+                                            )
+                                        )
                                     )
+                                    val step = 34.dp.toPx()
+                                    var x = -size.height
+                                    while (x < size.width + size.height) {
+                                        drawLine(
+                                            color = Color.White.copy(alpha = 0.24f),
+                                            start = Offset(x, 0f),
+                                            end = Offset(x + size.height * 0.45f, size.height),
+                                            strokeWidth = 2.dp.toPx()
+                                        )
+                                        x += step
+                                    }
                                 }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (settings.uiStyle == UiStyle.LIQUID_GLASS) "Liquid Glass" else "Material 3",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = PretairColors.TextPrimary
-                                )
-                                Text(
-                                    text = "${(settings.surfaceOpacity * 100).roundToInt()}% · ${(settings.cornerRadiusScale * 100).roundToInt()}% · ${if (settings.fontId == "ndot77") "Ndot 77" else settings.fontId}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = PretairColors.TextSecondary
-                                )
-                            }
-                            // Language toggle (RU / EN)
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) previewBackdrop else null
                             ) {
-                                listOf("ru" to "RU", "en" to "EN").forEach { (code, label) ->
-                                    val selected = settings.appLanguage == code
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                                ) {
+                                    val previewShape = RoundedCornerShape((18f * appearance.cornerRadiusScale).dp)
                                     Box(
                                         modifier = Modifier
-                                            .height(40.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (selected) appearance.accent else appearance.tonalSurfaceElevated)
-                                            .border(
-                                                1.dp,
-                                                if (selected) appearance.accent else appearance.tonalBorder,
-                                                RoundedCornerShape(10.dp)
+                                            .width(170.dp)
+                                            .height(72.dp)
+                                            .pretairSurface(
+                                                appearance = appearance,
+                                                shape = previewShape,
+                                                isHovered = false,
+                                                isAccentTinted = false,
+                                                useHazeBackdrop = false
                                             )
-                                            .clickable { onUpdateSettings { it.copy(appLanguage = code) } }
-                                            .padding(horizontal = 12.dp),
+                                            .padding(10.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) Color.White else PretairColors.TextPrimary
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape((10f * appearance.cornerRadiusScale).dp))
+                                                    .background(appearance.accent),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text("P", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                                            }
+                                            Text(
+                                                text = "Pretair",
+                                                color = PretairColors.TextPrimary,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    // Language toggle (RU / EN)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("ru" to "RU", "en" to "EN").forEach { (code, label) ->
+                                            val selected = settings.appLanguage == code
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(40.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(if (selected) appearance.accent else appearance.tonalSurfaceElevated)
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) appearance.accent else appearance.tonalBorder,
+                                                        RoundedCornerShape(10.dp)
+                                                    )
+                                                    .clickable { onUpdateSettings { it.copy(appLanguage = code) } }
+                                                    .padding(horizontal = 12.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (selected) Color.White else PretairColors.TextPrimary
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -856,51 +889,6 @@ fun SettingsDialog(
                             HorizontalDivider(color = PretairColors.BorderSubtle)
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // Performance profile selector (Flat / Balanced / Maximum)
-                            Text(
-                                text = if (strings.isEnglish) "Performance Profile" else "Профиль производительности",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = PretairColors.TextPrimary
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                val profiles = if (strings.isEnglish) {
-                                    listOf("flat" to "Flat", "balanced" to "Balanced", "max" to "Maximum")
-                                } else {
-                                    listOf("flat" to "Flat", "balanced" to "Баланс", "max" to "Максимум")
-                                }
-                                profiles.forEach { (id, label) ->
-                                    val selected = settings.glassProfile == id
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(44.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
-                                            .border(
-                                                if (selected) 1.5.dp else 1.dp,
-                                                if (selected) appearance.accent else appearance.tonalBorder,
-                                                RoundedCornerShape(12.dp)
-                                            )
-                                            .clickable { onUpdateSettings { it.copy(glassProfile = id) } },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelLarge.copy(
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                                            ),
-                                            color = if (selected) appearance.accentBright else PretairColors.TextPrimary
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(14.dp))
-
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -924,7 +912,7 @@ fun SettingsDialog(
                                                 glassBorderContrast = 0.68f,
                                                 glassShadowIntensity = 0.65f,
                                                 glassDepth = 0.76f,
-                                                glassProfile = "balanced"
+                                                glassProfile = "max"
                                             )
                                         }
                                     },
