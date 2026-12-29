@@ -1898,6 +1898,46 @@ fun SettingsDialog(
                                 }
                             }
                         }
+
+                        if (settings.sessionReminderMinutes > 0) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SettingSwitchRow(
+                                title = if (strings.isEnglish) "Alarm Sound" else "Звуковой сигнал (будильник)",
+                                subtitle = if (strings.isEnglish) {
+                                    "Plays a 3-chime alert on STREAM_ALARM when the timer rings"
+                                } else {
+                                    "Проигрывает звуковой сигнал, когда время сессии истекло (слышно даже в игре)"
+                                },
+                                checked = settings.sessionAlarmSoundEnabled,
+                                onCheckedChange = { enabled ->
+                                    onUpdateSettings { it.copy(sessionAlarmSoundEnabled = enabled) }
+                                }
+                            )
+                            SettingSwitchRow(
+                                title = if (strings.isEnglish) "Pause When Sleeping" else "Ставить на паузу во сне",
+                                subtitle = if (strings.isEnglish) {
+                                    "Pauses the timer when the headset screen turns off"
+                                } else {
+                                    "Если шлем снят или уснул, время сессии не засчитывается"
+                                },
+                                checked = settings.sessionPauseWhenSleeping,
+                                onCheckedChange = { enabled ->
+                                    onUpdateSettings { it.copy(sessionPauseWhenSleeping = enabled) }
+                                }
+                            )
+                            SettingSwitchRow(
+                                title = if (strings.isEnglish) "Auto-Close Game (10m grace)" else "Закрытие игры через 10 мин",
+                                subtitle = if (strings.isEnglish) {
+                                    "Closes the active VR game 10 minutes after the timer rings (can be cancelled)"
+                                } else {
+                                    "Закрывает VR-игру через 10 минут после сигнала (можно отменить в плашке)"
+                                },
+                                checked = settings.sessionAutoCloseGame,
+                                onCheckedChange = { enabled ->
+                                    onUpdateSettings { it.copy(sessionAutoCloseGame = enabled) }
+                                }
+                            )
+                        }
                     }
 
                     // Section 4.5: Backup & Restore JSON

@@ -67,6 +67,11 @@ data class LauncherUiState(
     val metaStoreUpdates: Map<String, MetaStoreAppUpdate> = emptyMap(),
     val storeIconVersions: Map<String, Int> = emptyMap(),
     val sessionStartMillis: Long = System.currentTimeMillis(),
+    val sessionPausedAccumulatedMs: Long = 0L,
+    val sessionElapsedMinutes: Int = 0,
+    val sessionAlarmTriggered: Boolean = false,
+    val sessionAutoCloseRemainingSec: Int? = null,
+    val sessionAutoCloseCancelled: Boolean = false,
     val sessionReminderDismissed: Boolean = false,
     val activeVrPackage: String? = null,
     val playtimeMinutes: Map<String, Long> = emptyMap(),
@@ -105,10 +110,146 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     private var downloadJob: Job? = null
+    private var pausedAtMillis: Long? = null
+    private var screenReceiverRegistered: Boolean = false
+
+    private val screenStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: android.content.Intent?) {
+            val pauseEnabled = _uiState.value.launcherState.settings.sessionPauseWhenSleeping
+            when (intent?.action) {
+                android.content.Intent.ACTION_SCREEN_OFF -> {
+                    if (pauseEnabled && pausedAtMillis == null) {
+                        pausedAtMillis = System.currentTimeMillis()
+                    }
+                }
+                android.content.Intent.ACTION_SCREEN_ON,
+                android.content.Intent.ACTION_USER_PRESENT -> {
+                    val p = pausedAtMillis
+                    if (p != null) {
+                        val delta = (System.currentTimeMillis() - p).coerceAtLeast(0L)
+                        pausedAtMillis = null
+                        _uiState.update {
+                            it.copy(sessionPausedAccumulatedMs = it.sessionPausedAccumulatedMs + delta)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     init {
         loadInitialData()
         checkForUpdates(silent = true)
+        registerScreenStateReceiver()
+        startSessionTimerLoop()
+    }
+
+    private fun registerScreenStateReceiver() {
+        if (screenReceiverRegistered) return
+        runCatching {
+            val filter = android.content.IntentFilter().apply {
+                addAction(android.content.Intent.ACTION_SCREEN_OFF)
+                addAction(android.content.Intent.ACTION_SCREEN_ON)
+                addAction(android.content.Intent.ACTION_USER_PRESENT)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(screenStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                appContext.registerReceiver(screenStateReceiver, filter)
+            }
+            screenReceiverRegistered = true
+        }
+    }
+
+    private fun startSessionTimerLoop() {
+        viewModelScope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(1_000L)
+                val state = _uiState.value
+                val settings = state.launcherState.settings
+                val reminderMin = settings.sessionReminderMinutes
+                if (reminderMin <= 0) {
+                    if (state.sessionAutoCloseRemainingSec != null || state.sessionAlarmTriggered) {
+                        _uiState.update {
+                            it.copy(
+                                sessionElapsedMinutes = 0,
+                                sessionAlarmTriggered = false,
+                                sessionAutoCloseRemainingSec = null,
+                                sessionAutoCloseCancelled = false
+                            )
+                        }
+                    }
+                    continue
+                }
+
+                // Compute elapsed playtime minus paused sleep duration
+                val now = System.currentTimeMillis()
+                val livePaused = pausedAtMillis?.let { (now - it).coerceAtLeast(0L) } ?: 0L
+                val activeMs = (now - state.sessionStartMillis - state.sessionPausedAccumulatedMs - livePaused)
+                    .coerceAtLeast(0L)
+                val elapsedMin = (activeMs / 60_000L).toInt()
+
+                if (elapsedMin >= reminderMin) {
+                    val shouldTriggerAlarm = !state.sessionAlarmTriggered
+                    var nextRemaining = state.sessionAutoCloseRemainingSec
+
+                    if (settings.sessionAutoCloseGame && !state.sessionAutoCloseCancelled) {
+                        if (nextRemaining == null) {
+                            nextRemaining = 600 // 10 minutes grace period
+                        } else if (nextRemaining > 0) {
+                            nextRemaining -= 1
+                        }
+                    } else {
+                        nextRemaining = null
+                    }
+
+                    _uiState.update {
+                        it.copy(
+                            sessionElapsedMinutes = elapsedMin,
+                            sessionAlarmTriggered = true,
+                            sessionAutoCloseRemainingSec = nextRemaining
+                        )
+                    }
+
+                    if (shouldTriggerAlarm && settings.sessionAlarmSoundEnabled) {
+                        viewModelScope.launch {
+                            com.pretair.launcher.system.SessionAlarmPlayer.playChime()
+                        }
+                    }
+
+                    if (nextRemaining == 0 && settings.sessionAutoCloseGame && !state.sessionAutoCloseCancelled) {
+                        closeActiveVrGame()
+                        _uiState.update {
+                            it.copy(
+                                sessionAutoCloseRemainingSec = null,
+                                sessionAutoCloseCancelled = true
+                            )
+                        }
+                    }
+                } else if (elapsedMin != state.sessionElapsedMinutes) {
+                    _uiState.update { it.copy(sessionElapsedMinutes = elapsedMin) }
+                }
+            }
+        }
+    }
+
+    fun cancelSessionAutoClose() {
+        _uiState.update {
+            it.copy(
+                sessionAutoCloseCancelled = true,
+                sessionAutoCloseRemainingSec = null
+            )
+        }
+        postMessage("Автозакрытие игры отменено")
+    }
+
+    override fun onCleared() {
+        if (screenReceiverRegistered) {
+            runCatching { appContext.unregisterReceiver(screenStateReceiver) }
+            screenReceiverRegistered = false
+        }
+        super.onCleared()
     }
 
     private fun loadInitialData() {
@@ -239,9 +380,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun resetSessionTimer() {
+        pausedAtMillis = null
         _uiState.update {
             it.copy(
                 sessionStartMillis = System.currentTimeMillis(),
+                sessionPausedAccumulatedMs = 0L,
+                sessionElapsedMinutes = 0,
+                sessionAlarmTriggered = false,
+                sessionAutoCloseRemainingSec = null,
+                sessionAutoCloseCancelled = false,
                 sessionReminderDismissed = false
             )
         }

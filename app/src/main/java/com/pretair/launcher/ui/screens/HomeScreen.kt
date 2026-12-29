@@ -212,6 +212,7 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onSaveDockOrder = viewModel::saveDockOrder,
         onSetFolderLocked = viewModel::setFolderLocked,
         onResetSessionTimer = viewModel::resetSessionTimer,
+        onCancelSessionAutoClose = viewModel::cancelSessionAutoClose,
         onDismissSessionReminder = viewModel::dismissSessionReminder,
         onExportBackup = viewModel::exportBackup,
         onImportBackup = viewModel::importBackup,
@@ -276,6 +277,7 @@ fun HomeScreenContent(
     onSaveDockOrder: (List<String>) -> Unit,
     onSetFolderLocked: (String, Boolean, String?) -> Unit,
     onResetSessionTimer: () -> Unit,
+    onCancelSessionAutoClose: () -> Unit = {},
     onDismissSessionReminder: () -> Unit,
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
@@ -561,13 +563,15 @@ fun HomeScreenContent(
                     onDismiss = onDismissUpdateBanner
                 )
 
-                // Session rest reminder banner
+                // Session rest reminder banner (with optional 10-min auto-close countdown)
                 val showRestReminder = settings.sessionReminderMinutes > 0 &&
-                    sessionElapsedMinutes >= settings.sessionReminderMinutes &&
+                    uiState.sessionElapsedMinutes >= settings.sessionReminderMinutes &&
                     !uiState.sessionReminderDismissed
                 SessionReminderBanner(
                     visible = showRestReminder,
-                    elapsedMinutes = sessionElapsedMinutes,
+                    elapsedMinutes = uiState.sessionElapsedMinutes,
+                    autoCloseRemainingSec = uiState.sessionAutoCloseRemainingSec,
+                    onCancelAutoClose = onCancelSessionAutoClose,
                     onResetTimer = onResetSessionTimer,
                     onDismiss = onDismissSessionReminder
                 )
@@ -1880,6 +1884,8 @@ private fun formatMegabytes(bytes: Long): String =
 private fun SessionReminderBanner(
     visible: Boolean,
     elapsedMinutes: Int,
+    autoCloseRemainingSec: Int? = null,
+    onCancelAutoClose: () -> Unit = {},
     onResetTimer: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1927,14 +1933,39 @@ private fun SessionReminderBanner(
                     style = MaterialTheme.typography.titleMedium,
                     color = PretairColors.TextPrimary
                 )
+                val subText = if (autoCloseRemainingSec != null && autoCloseRemainingSec > 0) {
+                    val mm = autoCloseRemainingSec / 60
+                    val ss = autoCloseRemainingSec % 60
+                    val formatted = String.format(Locale.US, "%d:%02d", mm, ss)
+                    if (strings.isEnglish) {
+                        "Game will close automatically in $formatted"
+                    } else {
+                        "Игра будет закрыта автоматически через $formatted"
+                    }
+                } else {
+                    strings.restReminderSub
+                }
                 Text(
-                    text = strings.restReminderSub,
+                    text = subText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = PretairColors.TextSecondary
+                    color = if (autoCloseRemainingSec != null) PretairColors.Danger else PretairColors.TextSecondary
                 )
             }
-            TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
-                Text(strings.hide, color = PretairColors.TextSecondary)
+            if (autoCloseRemainingSec != null && autoCloseRemainingSec > 0) {
+                OutlinedButton(
+                    onClick = onCancelAutoClose,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(
+                        if (strings.isEnglish) "Cancel close" else "Отменить закрытие",
+                        color = PretairColors.TextPrimary
+                    )
+                }
+            } else {
+                TextButton(onClick = onDismiss, modifier = Modifier.height(48.dp)) {
+                    Text(strings.hide, color = PretairColors.TextSecondary)
+                }
             }
             Button(
                 onClick = onResetTimer,

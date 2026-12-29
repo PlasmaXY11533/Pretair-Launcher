@@ -105,6 +105,9 @@ data class LauncherSettings(
     val folderPinCode: String? = null,
     val appLanguage: String = "ru",
     val sessionReminderMinutes: Int = 0,
+    val sessionAlarmSoundEnabled: Boolean = true,
+    val sessionPauseWhenSleeping: Boolean = true,
+    val sessionAutoCloseGame: Boolean = false,
     val showSystemProcesses: Boolean = false
 )
 
