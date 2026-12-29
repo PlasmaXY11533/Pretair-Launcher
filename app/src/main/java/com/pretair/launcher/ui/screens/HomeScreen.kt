@@ -73,6 +73,7 @@ import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -220,6 +221,16 @@ fun HomeScreen(viewModel: LauncherViewModel) {
         onOpenMetaStoreUpdate = viewModel::openMetaStoreUpdate,
         onOpenMetaStorePage = viewModel::openMetaStorePageForPackage,
         onDetectActiveVrGame = viewModel::detectActiveVrGame,
+        onAddQuickNote = viewModel::addQuickNote,
+        onDeleteQuickNote = viewModel::deleteQuickNote,
+        onHidePackage = viewModel::hidePackage,
+        onUnhidePackage = viewModel::unhidePackage,
+        onOpenUsageAccess = viewModel::openUsageAccessSettings,
+        onAddSlideshowWallpaper = viewModel::addWallpaperToSlideshow,
+        onClearSlideshow = viewModel::clearWallpaperSlideshow,
+        onRotateSlideshowWallpaper = viewModel::rotateSlideshowWallpaper,
+        onGlobalAction = viewModel::triggerGlobalAction,
+        onPlayUiClick = viewModel::playUiClick,
         onReadSystemSnapshot = viewModel::readSystemSnapshot,
         onIsVpnActive = viewModel::isVpnActive,
         onOpenSystemAction = viewModel::openSystemAction,
@@ -274,6 +285,16 @@ fun HomeScreenContent(
     onOpenMetaStoreUpdate: (String) -> Unit,
     onOpenMetaStorePage: (String) -> Unit = {},
     onDetectActiveVrGame: () -> Unit = {},
+    onAddQuickNote: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    onDeleteQuickNote: (String) -> Unit = {},
+    onHidePackage: (String) -> Unit = {},
+    onUnhidePackage: (String) -> Unit = {},
+    onOpenUsageAccess: () -> Unit = {},
+    onAddSlideshowWallpaper: (Uri) -> Unit = {},
+    onClearSlideshow: () -> Unit = {},
+    onRotateSlideshowWallpaper: () -> Unit = {},
+    onGlobalAction: (Int) -> Unit = {},
+    onPlayUiClick: () -> Unit = {},
     onReadSystemSnapshot: () -> SystemSnapshot,
     onIsVpnActive: () -> Boolean,
     onOpenSystemAction: (String) -> Unit,
@@ -295,6 +316,7 @@ fun HomeScreenContent(
     var showAppPicker by remember { mutableStateOf(false) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var showWidgetsDialog by remember { mutableStateOf(false) }
+    var showNotesDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var isEditMode by remember { mutableStateOf(false) }
     var selectedAppForMovePkg by remember { mutableStateOf<String?>(null) }
@@ -342,6 +364,17 @@ fun HomeScreenContent(
         iconPickerTargetPkg = null
         if (uri != null && pkg != null) {
             onSetCustomAppIcon(pkg, uri)
+        }
+    }
+
+    LaunchedEffect(uiState.launcherState.settings.wallpaperSlideshowMinutes, uiState.launcherState.settings.wallpaperSlideshowPaths) {
+        val mins = uiState.launcherState.settings.wallpaperSlideshowMinutes
+        val slides = uiState.launcherState.settings.wallpaperSlideshowPaths
+        if (mins > 0 && slides.size >= 2) {
+            while (true) {
+                delay(mins * 60_000L)
+                onRotateSlideshowWallpaper()
+            }
         }
     }
 
@@ -397,6 +430,7 @@ fun HomeScreenContent(
             uiState.launcherState.pinnedApps.sortedBy { it.sortOrder }
         }
         val filtered = sourceList.filter { pinned ->
+            if (pinned.packageName in uiState.launcherState.hiddenPackages) return@filter false
             val isVr = uiState.installedAppsMap[pinned.packageName]?.isVrApp == true
             val matchesFilter = when (quickFilter) {
                 HomeQuickFilter.ALL -> true
@@ -510,6 +544,7 @@ fun HomeScreenContent(
                     },
                     onCreateFolder = { showCreateFolderDialog = true },
                     onOpenWidgets = { showWidgetsDialog = true },
+                    onOpenNotes = { showNotesDialog = true },
                     onOpenSettings = {
                         onRefreshPermissions()
                         showSettingsDialog = true
@@ -1258,11 +1293,22 @@ fun HomeScreenContent(
         )
     }
 
-    // Open folder modal
+    // Open folder modal with smooth iOS-style zoom-in / fade-out animation
     val activeFolder = uiState.openFolderId?.let { id ->
         uiState.sortedFolders.firstOrNull { it.id == id }
     }
-    if (activeFolder != null) {
+    AnimatedVisibility(
+        visible = activeFolder != null,
+        enter = fadeIn(tween(180)) + androidx.compose.animation.scaleIn(
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+            initialScale = 0.82f
+        ),
+        exit = fadeOut(tween(140)) + androidx.compose.animation.scaleOut(
+            animationSpec = tween(140),
+            targetScale = 0.86f
+        )
+    ) {
+        if (activeFolder != null) {
         FolderContentDialog(
             folder = activeFolder,
             appsInFolder = uiState.appsInFolder(activeFolder.id),
@@ -1298,6 +1344,7 @@ fun HomeScreenContent(
             },
             onResetAppCustomIcon = { pinned -> onClearCustomAppIcon(pinned.packageName) }
         )
+        }
     }
 
     // App picker modal
@@ -1334,14 +1381,26 @@ fun HomeScreenContent(
             readSystemSnapshot = onReadSystemSnapshot,
             recentApps = recentInstalledApps,
             launchCounts = uiState.launcherState.launchCounts,
+            playtimeMinutes = uiState.playtimeMinutes,
             qgoPackageName = qgoPackageName,
             goToSettingsPackageName = goToSettingsPackageName,
             getCachedIcon = getCachedIcon,
             loadIcon = loadIcon,
             onLaunchApp = onLaunchApp,
             onOpenSystemAction = onOpenSystemAction,
+            onGlobalAction = onGlobalAction,
             onClearUpdateCache = onClearUpdateCache,
             onDismiss = { showWidgetsDialog = false }
+        )
+    }
+
+    // Notes & Quick Links modal
+    if (showNotesDialog) {
+        NotesDialog(
+            notes = uiState.launcherState.quickNotes,
+            onAddNote = onAddQuickNote,
+            onDeleteNote = onDeleteQuickNote,
+            onDismiss = { showNotesDialog = false }
         )
     }
 
@@ -1353,6 +1412,12 @@ fun HomeScreenContent(
             hasOverlayPermission = uiState.hasOverlayPermission,
             isAccessibilityEnabled = uiState.isAccessibilityEnabled,
             hasWriteSecureSettings = uiState.hasWriteSecureSettings,
+            hasUsageAccess = uiState.hasUsageAccess,
+            hiddenPackages = uiState.launcherState.hiddenPackages,
+            onOpenUsageAccess = onOpenUsageAccess,
+            onUnhidePackage = onUnhidePackage,
+            onAddSlideshowWallpaper = onAddSlideshowWallpaper,
+            onClearSlideshow = onClearSlideshow,
             updateState = uiState.updateState,
             snackbarMessage = uiState.snackbarMessage,
             getCachedIcon = getCachedIcon,
@@ -2208,6 +2273,7 @@ private fun TopHeaderBar(
     onAddApps: () -> Unit,
     onCreateFolder: () -> Unit,
     onOpenWidgets: () -> Unit,
+    onOpenNotes: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
@@ -2303,6 +2369,13 @@ private fun TopHeaderBar(
             contentDescription = strings.refresh,
             isCheckingUpdates = isCheckingUpdates,
             onClick = onRefresh
+        )
+
+        VrIconPillButton(
+            icon = Icons.Rounded.Description,
+            contentDescription = if (strings.isEnglish) "Notes" else "Заметки",
+            showBadgeDot = false,
+            onClick = onOpenNotes
         )
 
         VrIconPillButton(

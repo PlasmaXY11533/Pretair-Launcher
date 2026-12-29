@@ -70,9 +70,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.accessibilityservice.AccessibilityService
 import com.pretair.launcher.data.InstalledApp
 import com.pretair.launcher.system.SystemMonitor
 import com.pretair.launcher.system.SystemSnapshot
+import com.pretair.launcher.system.UsageStatsHelper
 import com.pretair.launcher.ui.components.AppIconImage
 import com.pretair.launcher.ui.theme.LocalPretairAppearance
 import com.pretair.launcher.ui.theme.LocalPretairStrings
@@ -88,12 +90,14 @@ fun WidgetsDialog(
     readSystemSnapshot: () -> SystemSnapshot,
     recentApps: List<InstalledApp>,
     launchCounts: Map<String, Int> = emptyMap(),
+    playtimeMinutes: Map<String, Long> = emptyMap(),
     qgoPackageName: String? = null,
     goToSettingsPackageName: String? = null,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onLaunchApp: (String) -> Unit,
     onOpenSystemAction: (String) -> Unit,
+    onGlobalAction: (Int) -> Unit = {},
     onClearUpdateCache: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -307,6 +311,7 @@ fun WidgetsDialog(
                                     RecentAppChip(
                                         app = app,
                                         launchCount = launchCounts[app.packageName] ?: 0,
+                                        playtimeMins = playtimeMinutes[app.packageName] ?: 0L,
                                         getCachedIcon = getCachedIcon,
                                         loadIcon = loadIcon,
                                         onClick = {
@@ -397,6 +402,39 @@ fun WidgetsDialog(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            QuickActionTile(
+                                title = if (strings.isEnglish) "Sleep" else "Сон",
+                                icon = Icons.Rounded.Close,
+                                onClick = {
+                                    onDismiss()
+                                    onGlobalAction(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
+                                title = if (strings.isEnglish) "Power / Reboot" else "Питание",
+                                icon = Icons.Rounded.DeveloperBoard,
+                                onClick = {
+                                    onDismiss()
+                                    onGlobalAction(AccessibilityService.GLOBAL_ACTION_POWER_DIALOG)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            QuickActionTile(
+                                title = if (strings.isEnglish) "Screenshot" else "Скриншот",
+                                icon = Icons.Rounded.History,
+                                onClick = {
+                                    onDismiss()
+                                    onGlobalAction(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -606,11 +644,13 @@ private fun InfoMiniPill(
 private fun RecentAppChip(
     app: InstalledApp,
     launchCount: Int = 0,
+    playtimeMins: Long = 0L,
     getCachedIcon: (String) -> ImageBitmap?,
     loadIcon: suspend (String) -> ImageBitmap?,
     onClick: () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    val strings = LocalPretairStrings.current
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
 
@@ -645,8 +685,16 @@ private fun RecentAppChip(
             size = 34.dp,
             cornerRadius = 9.dp
         )
+        val metaSuffix = buildString {
+            if (playtimeMins > 0L) {
+                append(" · ")
+                append(UsageStatsHelper.formatPlaytime(playtimeMins, strings.isEnglish))
+            } else if (launchCount > 0) {
+                append(" · ×$launchCount")
+            }
+        }
         Text(
-            text = if (launchCount > 0) "${app.label} · ×$launchCount" else app.label,
+            text = "${app.label}$metaSuffix",
             style = MaterialTheme.typography.labelLarge,
             color = PretairColors.TextPrimary,
             maxLines = 1,

@@ -39,6 +39,7 @@ class LauncherAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        instance = this
         repository = LauncherRepository(applicationContext)
         registerWakeReceiver()
     }
@@ -80,6 +81,7 @@ class LauncherAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         mainHandler.removeCallbacks(wakeLaunchRunnable)
         unregisterWakeReceiver()
         super.onDestroy()
@@ -116,6 +118,9 @@ class LauncherAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        @Volatile
+        var instance: LauncherAccessibilityService? = null
+            private set
         private const val OCULUS_VRSHELL_PACKAGE = "com.oculus.vrshell"
         private const val WAKE_LAUNCH_DELAY_MS = 1_500L
         private const val HIJACK_COOLDOWN_MS = 1_200L

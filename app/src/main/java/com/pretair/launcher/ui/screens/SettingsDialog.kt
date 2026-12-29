@@ -191,6 +191,12 @@ fun SettingsDialog(
     hasOverlayPermission: Boolean,
     isAccessibilityEnabled: Boolean,
     hasWriteSecureSettings: Boolean,
+    hasUsageAccess: Boolean = false,
+    hiddenPackages: Set<String> = emptySet(),
+    onOpenUsageAccess: () -> Unit = {},
+    onUnhidePackage: (String) -> Unit = {},
+    onAddSlideshowWallpaper: (Uri) -> Unit = {},
+    onClearSlideshow: () -> Unit = {},
     updateState: UpdateBannerState,
     snackbarMessage: String?,
     getCachedIcon: (String) -> ImageBitmap?,
@@ -262,6 +268,14 @@ fun SettingsDialog(
     ) { uri ->
         if (uri != null) {
             onImportBackup(uri)
+        }
+    }
+
+    val slideshowPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onAddSlideshowWallpaper(uri)
         }
     }
 
@@ -1157,6 +1171,88 @@ fun SettingsDialog(
                                 }
                             )
                         }
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 14.dp)
+                        )
+
+                        // Wallpaper Slideshow controls
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (strings.isEnglish) "Wallpaper Slideshow" else "Автосмена обоев (слайдшоу)",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = PretairColors.TextPrimary
+                                )
+                                Text(
+                                    text = if (strings.isEnglish) {
+                                        "${settings.wallpaperSlideshowPaths.size} slides added"
+                                    } else {
+                                        "Добавлено слайдов: ${settings.wallpaperSlideshowPaths.size}"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = PretairColors.TextSecondary
+                                )
+                            }
+                            if (settings.wallpaperSlideshowPaths.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = onClearSlideshow,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.height(44.dp)
+                                ) {
+                                    Text(strings.reset, color = PretairColors.Danger)
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                            }
+                            Button(
+                                onClick = { slideshowPickerLauncher.launch(arrayOf("image/*", "video/*")) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = appearance.accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(44.dp)
+                            ) {
+                                Text(strings.add)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val slidePresets = listOf(0 to strings.timerOff, 5 to "5m", 15 to "15m", 30 to "30m", 60 to "60m")
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            slidePresets.forEach { (mins, label) ->
+                                val selected = settings.wallpaperSlideshowMinutes == mins
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(if (selected) appearance.accentSoft else appearance.tonalSurfaceElevated)
+                                        .border(
+                                            if (selected) 1.5.dp else 1.dp,
+                                            if (selected) appearance.accent else appearance.tonalBorder,
+                                            RoundedCornerShape(11.dp)
+                                        )
+                                        .clickable {
+                                            onUpdateSettings { it.copy(wallpaperSlideshowMinutes = mins) }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) appearance.accentBright else PretairColors.TextPrimary
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // Procedural atmospheric particles (ported from seasons_flow.plugin)
@@ -1661,6 +1757,72 @@ fun SettingsDialog(
                                 onUpdateSettings { it.copy(showSystemProcesses = enabled) }
                             }
                         )
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 10.dp)
+                        )
+
+                        SettingSwitchRow(
+                            title = if (strings.isEnglish) "UI Sound Effects" else "Звуки интерфейса (UI SFX)",
+                            subtitle = if (strings.isEnglish) {
+                                "Subtle system click sound on taps and actions"
+                            } else {
+                                "Тихие системные клики при нажатии на кнопки и иконки"
+                            },
+                            checked = settings.uiSoundsEnabled,
+                            onCheckedChange = { enabled ->
+                                onUpdateSettings { it.copy(uiSoundsEnabled = enabled) }
+                            }
+                        )
+
+                        HorizontalDivider(
+                            color = PretairColors.BorderSubtle,
+                            modifier = Modifier.padding(vertical = 10.dp)
+                        )
+
+                        PermissionStatusRow(
+                            title = if (strings.isEnglish) "Playtime Stats (Usage Access)" else "Статистика времени в играх",
+                            description = if (strings.isEnglish) {
+                                "Shows total playtime per VR game (including past history kept by Horizon OS)"
+                            } else {
+                                "Показывает общее время в каждой VR-игре (подтягивает и прошлую историю Horizon OS)"
+                            },
+                            isGranted = hasUsageAccess,
+                            onOpenSettings = onOpenUsageAccess
+                        )
+
+                        if (hiddenPackages.isNotEmpty()) {
+                            HorizontalDivider(
+                                color = PretairColors.BorderSubtle,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (strings.isEnglish) {
+                                        "Hidden apps: ${hiddenPackages.size}"
+                                    } else {
+                                        "Скрытые приложения: ${hiddenPackages.size}"
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = PretairColors.TextPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedButton(
+                                    onClick = { hiddenPackages.forEach { onUnhidePackage(it) } },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.height(42.dp)
+                                ) {
+                                    Text(
+                                        if (strings.isEnglish) "Unhide all" else "Показать все",
+                                        color = appearance.accentBright
+                                    )
+                                }
+                            }
+                        }
 
                         HorizontalDivider(
                             color = PretairColors.BorderSubtle,

@@ -537,6 +537,73 @@ class LauncherRepository(context: Context) {
         }
     }
 
+    suspend fun addQuickNote(title: String, content: String, isUrl: Boolean): LauncherState =
+        updateState { state ->
+            val note = QuickNoteItem(
+                id = java.util.UUID.randomUUID().toString(),
+                title = title,
+                content = content,
+                isUrl = isUrl
+            )
+            state.copy(quickNotes = listOf(note) + state.quickNotes)
+        }
+
+    suspend fun deleteQuickNote(noteId: String): LauncherState =
+        updateState { state ->
+            state.copy(quickNotes = state.quickNotes.filterNot { it.id == noteId })
+        }
+
+    suspend fun hidePackage(packageName: String): LauncherState =
+        updateState { state ->
+            state.copy(hiddenPackages = state.hiddenPackages + packageName)
+        }
+
+    suspend fun unhidePackage(packageName: String): LauncherState =
+        updateState { state ->
+            state.copy(hiddenPackages = state.hiddenPackages - packageName)
+        }
+
+    suspend fun addWallpaperToSlideshow(uri: Uri): LauncherState? = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            val wallDir = File(appContext.filesDir, "slideshow").apply { mkdirs() }
+            val mime = appContext.contentResolver.getType(uri)
+            val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.takeIf { it.isNotBlank() } ?: "jpg"
+            val target = File(wallDir, "slide_${System.currentTimeMillis()}.$ext")
+            val copied = runCatching {
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { out -> input.copyTo(out) }
+                } ?: return@runCatching false
+                true
+            }.getOrDefault(false)
+            if (!copied || !target.exists()) {
+                target.delete()
+                return@withContext null
+            }
+            val current = loadStateSync()
+            val updatedList = current.settings.wallpaperSlideshowPaths + target.absolutePath
+            val updated = current.copy(
+                settings = current.settings.copy(
+                    wallpaperSlideshowPaths = updatedList,
+                    wallpaperPath = current.settings.wallpaperPath ?: target.absolutePath
+                )
+            )
+            writeStateSync(updated)
+            updated
+        }
+    }
+
+    suspend fun clearWallpaperSlideshow(): LauncherState = updateState { state ->
+        state.settings.wallpaperSlideshowPaths.forEach { path ->
+            runCatching { File(path).delete() }
+        }
+        state.copy(
+            settings = state.settings.copy(
+                wallpaperSlideshowPaths = emptyList(),
+                wallpaperSlideshowMinutes = 0
+            )
+        )
+    }
+
     private fun writeStateSync(state: LauncherState) {
         synchronized(FILE_LOCK) {
             val encoded = json.encodeToString(state)

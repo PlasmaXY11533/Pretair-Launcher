@@ -18,11 +18,21 @@ enum class SortMode {
 }
 
 @Serializable
+data class QuickNoteItem(
+    val id: String,
+    val title: String,
+    val content: String,
+    val isUrl: Boolean = false
+)
+
+@Serializable
 data class LauncherState(
     val folders: List<Folder> = emptyList(),
     val pinnedApps: List<PinnedApp> = emptyList(),
     val recentPackages: List<String> = emptyList(),
     val dockPackages: List<String> = emptyList(),
+    val hiddenPackages: Set<String> = emptySet(),
+    val quickNotes: List<QuickNoteItem> = emptyList(),
     val launchCounts: Map<String, Int> = emptyMap(),
     val lastLaunchedAt: Map<String, Long> = emptyMap(),
     val settings: LauncherSettings = LauncherSettings()
@@ -75,6 +85,9 @@ data class LauncherSettings(
     val glassProfile: String = "max",
     val wallpaperPath: String? = null,
     val wallpaperDim: Float = 0.45f,
+    val wallpaperSlideshowPaths: List<String> = emptyList(),
+    val wallpaperSlideshowMinutes: Int = 0,
+    val uiSoundsEnabled: Boolean = false,
     val seasonalEffect: String = "none",
     val particlesEnabled: Boolean = false,
     val particleTheme: Int = 0,

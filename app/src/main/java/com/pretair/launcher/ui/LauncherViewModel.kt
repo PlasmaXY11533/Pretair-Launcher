@@ -69,6 +69,8 @@ data class LauncherUiState(
     val sessionStartMillis: Long = System.currentTimeMillis(),
     val sessionReminderDismissed: Boolean = false,
     val activeVrPackage: String? = null,
+    val playtimeMinutes: Map<String, Long> = emptyMap(),
+    val hasUsageAccess: Boolean = false,
     val snackbarMessage: String? = null
 ) {
     val sortedFolders: List<Folder>
@@ -493,12 +495,108 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             accessibility = tryEnableAccessibilityService(appContext)
         }
         val overlay = Settings.canDrawOverlays(appContext)
+        val hasUsage = com.pretair.launcher.system.UsageStatsHelper.hasUsageAccess(appContext)
         _uiState.update {
             it.copy(
                 hasOverlayPermission = overlay,
                 isAccessibilityEnabled = accessibility,
-                hasWriteSecureSettings = canWriteSecure
+                hasWriteSecureSettings = canWriteSecure,
+                hasUsageAccess = hasUsage
             )
+        }
+        if (hasUsage) {
+            refreshPlaytimeStats()
+        }
+    }
+
+    fun refreshPlaytimeStats() {
+        viewModelScope.launch {
+            val stats = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.pretair.launcher.system.UsageStatsHelper.queryPlaytimeMinutes(appContext)
+            }
+            _uiState.update {
+                it.copy(
+                    playtimeMinutes = stats,
+                    hasUsageAccess = com.pretair.launcher.system.UsageStatsHelper.hasUsageAccess(appContext)
+                )
+            }
+        }
+    }
+
+    fun openUsageAccessSettings() {
+        com.pretair.launcher.system.UsageStatsHelper.openUsageAccessSettings(appContext)
+    }
+
+    fun addQuickNote(title: String, content: String, isUrl: Boolean) {
+        viewModelScope.launch {
+            val updated = repository.addQuickNote(title, content, isUrl)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun deleteQuickNote(noteId: String) {
+        viewModelScope.launch {
+            val updated = repository.deleteQuickNote(noteId)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun hidePackage(packageName: String) {
+        viewModelScope.launch {
+            val updated = repository.hidePackage(packageName)
+            _uiState.update { it.copy(launcherState = updated) }
+            postMessage("Приложение скрыто (вернуть можно в Расширениях)")
+        }
+    }
+
+    fun unhidePackage(packageName: String) {
+        viewModelScope.launch {
+            val updated = repository.unhidePackage(packageName)
+            _uiState.update { it.copy(launcherState = updated) }
+        }
+    }
+
+    fun addWallpaperToSlideshow(uri: Uri) {
+        viewModelScope.launch {
+            val updated = repository.addWallpaperToSlideshow(uri)
+            if (updated != null) {
+                _uiState.update { it.copy(launcherState = updated) }
+                postMessage("Добавлено в слайдшоу (${updated.settings.wallpaperSlideshowPaths.size})")
+            } else {
+                postMessage("Не удалось добавить файл в слайдшоу")
+            }
+        }
+    }
+
+    fun clearWallpaperSlideshow() {
+        viewModelScope.launch {
+            val updated = repository.clearWallpaperSlideshow()
+            _uiState.update { it.copy(launcherState = updated) }
+            postMessage("Слайдшоу очищено")
+        }
+    }
+
+    fun rotateSlideshowWallpaper() {
+        val list = _uiState.value.launcherState.settings.wallpaperSlideshowPaths
+        if (list.size < 2) return
+        val curIdx = list.indexOf(_uiState.value.launcherState.settings.wallpaperPath)
+        val nextPath = list[(curIdx + 1) % list.size]
+        updateSettings { it.copy(wallpaperPath = nextPath) }
+    }
+
+    fun playUiClick() {
+        com.pretair.launcher.system.UiSoundPlayer.playClick(
+            appContext,
+            _uiState.value.launcherState.settings.uiSoundsEnabled
+        )
+    }
+
+    fun triggerGlobalAction(action: Int) {
+        val svc = LauncherAccessibilityService.instance
+        if (svc != null) {
+            runCatching { svc.performGlobalAction(action) }
+        } else {
+            postMessage("Нужен активный Accessibility Service")
         }
     }
 
