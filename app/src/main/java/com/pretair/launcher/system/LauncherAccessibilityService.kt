@@ -55,6 +55,30 @@ class LauncherAccessibilityService : AccessibilityService() {
             LauncherRepository(applicationContext).loadStateSync().settings
         }
 
+        // Track real-time active VR game state (even when launched/closed from Quest library!)
+        if (pkg == OCULUS_VRSHELL_PACKAGE) {
+            currentForegroundVrPackage = null
+        } else {
+            val isVr = runCatching {
+                val vrIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory("com.oculus.intent.category.VR")
+                    setPackage(pkg)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    packageManager.queryIntentActivities(
+                        vrIntent,
+                        android.content.pm.PackageManager.ResolveInfoFlags.of(0L)
+                    ).isNotEmpty()
+                } else {
+                    @Suppress("DEPRECATION")
+                    packageManager.queryIntentActivities(vrIntent, 0).isNotEmpty()
+                }
+            }.getOrDefault(false)
+            if (isVr) {
+                currentForegroundVrPackage = pkg
+            }
+        }
+
         // Wake launch: only once after SCREEN_ON / USER_PRESENT when Quest shell appears
         if (pendingWakeLaunch && pkg == OCULUS_VRSHELL_PACKAGE) {
             pendingWakeLaunch = false
@@ -121,6 +145,11 @@ class LauncherAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: LauncherAccessibilityService? = null
             private set
+
+        @Volatile
+        var currentForegroundVrPackage: String? = null
+            internal set
+
         private const val OCULUS_VRSHELL_PACKAGE = "com.oculus.vrshell"
         private const val WAKE_LAUNCH_DELAY_MS = 1_500L
         private const val HIJACK_COOLDOWN_MS = 1_200L

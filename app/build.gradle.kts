@@ -22,8 +22,8 @@ android {
         applicationId = "com.pretair.launcher"
         minSdk = 29
         targetSdk = 34
-        versionCode = 43
-        versionName = "3.2.0"
+        versionCode = 44
+        versionName = "3.3.0"
 
         buildConfigField("String", "GITHUB_REPO", "\"PlasmaXY11533/Pretair-Launcher\"")
 

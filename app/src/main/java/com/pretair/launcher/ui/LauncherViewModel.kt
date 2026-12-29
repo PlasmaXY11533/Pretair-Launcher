@@ -283,6 +283,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     installedAppsMap = installedMap
                 )
             }
+            detectActiveVrGame()
             refreshMetaStoreUpdatesInternal(installedMap)
         }
     }
@@ -808,22 +809,55 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun detectActiveVrGame() {
-        if (_uiState.value.activeVrPackage != null) return
         val installedMap = _uiState.value.installedAppsMap
-        // Try UsageStatsManager first (works if Usage Access is granted)
-        val detectedFromUsage = runCatching {
+        // 1. Real-time ground truth from LauncherAccessibilityService (works even from Quest Library!)
+        val svcPkg = LauncherAccessibilityService.currentForegroundVrPackage
+        if (svcPkg != null && svcPkg != appContext.packageName) {
+            if (_uiState.value.activeVrPackage != svcPkg) {
+                _uiState.update { it.copy(activeVrPackage = svcPkg) }
+            }
+            return
+        }
+
+        // 2. Backup: check UsageEvents (ACTIVITY_RESUMED / ACTIVITY_PAUSED) if GET_USAGE_STATS is granted
+        val detectedFromEvents = runCatching {
             val usm = appContext.getSystemService(Context.USAGE_STATS_SERVICE) as? android.app.usage.UsageStatsManager
                 ?: return@runCatching null
             val end = System.currentTimeMillis()
-            val start = end - 10 * 60_000L
-            usm.queryUsageStats(android.app.usage.UsageStatsManager.INTERVAL_DAILY, start, end)
-                ?.filter { it.packageName != appContext.packageName && installedMap[it.packageName]?.isVrApp == true }
-                ?.maxByOrNull { it.lastTimeUsed }
-                ?.packageName
+            val start = end - 30 * 60_000L
+            val events = usm.queryEvents(start, end)
+            val event = android.app.usage.UsageEvents.Event()
+            var lastVrPkg: String? = null
+            while (events.hasNextEvent()) {
+                events.getNextEvent(event)
+                val pkg = event.packageName ?: continue
+                if (pkg == appContext.packageName) continue
+                when (event.eventType) {
+                    android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        if (pkg == "com.oculus.vrshell") {
+                            lastVrPkg = null
+                        } else if (installedMap[pkg]?.isVrApp == true) {
+                            lastVrPkg = pkg
+                        }
+                    }
+                    android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED,
+                    android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED -> {
+                        if (pkg == lastVrPkg && pkg == "com.oculus.vrshell") {
+                            lastVrPkg = null
+                        }
+                    }
+                }
+            }
+            lastVrPkg
         }.getOrNull()
 
-        if (detectedFromUsage != null) {
-            _uiState.update { it.copy(activeVrPackage = detectedFromUsage) }
+        if (detectedFromEvents != null) {
+            _uiState.update { it.copy(activeVrPackage = detectedFromEvents) }
+        } else if (LauncherAccessibilityService.instance != null && svcPkg == null) {
+            // AccessibilityService explicitly sees Quest Home (no VR game running)
+            if (_uiState.value.activeVrPackage != null) {
+                _uiState.update { it.copy(activeVrPackage = null) }
+            }
         }
     }
 
