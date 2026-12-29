@@ -66,6 +66,7 @@ data class LauncherSettings(
     val backgroundColorHex: Long = 0xFF121418,
     val uiScale: Float = 1.0f,
     val iconScale: Float = 1.15f,
+    val vrExitCardScale: Float = 1.0f,
     val fontScale: Float = 1.0f,
     val cornerRadiusScale: Float = 1.0f,
     val fontId: String = "ndot77",

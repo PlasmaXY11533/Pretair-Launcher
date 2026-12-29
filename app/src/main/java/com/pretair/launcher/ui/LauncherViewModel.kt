@@ -493,6 +493,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         // Re-scan installed versions so Meta Store update badges disappear automatically after an app updates
         refreshInstalledApps(recheckStore = false)
+        // Immediately detect if user resumed Pretair while inside a VR game
+        detectActiveVrGame()
     }
 
     fun checkForUpdates(silent: Boolean = false) {

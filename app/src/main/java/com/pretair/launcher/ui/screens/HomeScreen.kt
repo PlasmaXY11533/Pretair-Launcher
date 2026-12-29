@@ -1137,6 +1137,7 @@ fun HomeScreenContent(
             val vrApp = uiState.installedAppsMap[activeVrPkg]
             val vrLabel = vrApp?.label ?: activeVrPkg
             val isMetaStore = vrApp?.isMetaStoreApp == true
+            val vrCardScale = settings.vrExitCardScale.coerceIn(0.75f, 1.40f)
             CompositionLocalProvider(
                 LocalLiquidGlassBackdrop provides if (appearance.isLiquidGlass) mainGlassBackdrop else null
             ) {
@@ -1144,17 +1145,17 @@ fun HomeScreenContent(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(end = 20.dp, bottom = 16.dp)
-                        .width(216.dp)
+                        .width((216f * vrCardScale).dp)
                         .pretairSurface(
                             appearance = appearance,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape((20f * vrCardScale).dp),
                             isHovered = false,
                             isAccentTinted = true,
                             useHazeBackdrop = true,
                             borderWidth = 1.dp
                         )
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding((12f * vrCardScale).dp),
+                    verticalArrangement = Arrangement.spacedBy((10f * vrCardScale).dp)
                 ) {
                     // Row 1: Icon + Title + Subtitle
                     Row(

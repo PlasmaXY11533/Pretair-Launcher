@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FilterVintage
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Layers
@@ -95,6 +96,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -831,6 +833,19 @@ fun SettingsDialog(
                             onValueChange = { v ->
                                 val snapped = (v * 20f).roundToInt() / 20f
                                 onUpdateSettings { it.copy(iconScale = snapped) }
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        LabeledSliderRow(
+                            title = if (strings.isEnglish) "VR Exit Card Size" else "Размер плашки выхода из игры",
+                            valueText = "${(settings.vrExitCardScale * 100).roundToInt()}%",
+                            value = settings.vrExitCardScale,
+                            valueRange = 0.75f..1.40f,
+                            onValueChange = { v ->
+                                val snapped = (v * 20f).roundToInt() / 20f
+                                onUpdateSettings { it.copy(vrExitCardScale = snapped) }
                             }
                         )
 
@@ -2568,10 +2583,17 @@ private fun LabeledSliderRow(
 private fun SettingsSectionCard(
     title: String,
     icon: ImageVector,
+    initiallyExpanded: Boolean = true,
     headerAction: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit
 ) {
     val appearance = LocalPretairAppearance.current
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    val chevronRot by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (expanded) 0f else -90f,
+        animationSpec = tween(200),
+        label = "sectionChevron"
+    )
 
     Column(
         modifier = Modifier
@@ -2582,7 +2604,11 @@ private fun SettingsSectionCard(
             .padding(18.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { expanded = !expanded }
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -2607,10 +2633,26 @@ private fun SettingsSectionCard(
                 modifier = Modifier.weight(1f)
             )
             headerAction?.invoke()
+            Spacer(modifier = Modifier.width(6.dp))
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = PretairColors.TextSecondary,
+                modifier = Modifier
+                    .size(22.dp)
+                    .graphicsLayer { rotationZ = chevronRot }
+            )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-        content()
+        androidx.compose.animation.AnimatedVisibility(
+            visible = expanded,
+            enter = androidx.compose.animation.expandVertically(tween(200)) + androidx.compose.animation.fadeIn(tween(180)),
+            exit = androidx.compose.animation.shrinkVertically(tween(180)) + androidx.compose.animation.fadeOut(tween(140))
+        ) {
+            Column(modifier = Modifier.padding(top = 14.dp)) {
+                content()
+            }
+        }
     }
 }
 
